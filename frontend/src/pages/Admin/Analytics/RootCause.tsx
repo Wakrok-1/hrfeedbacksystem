@@ -23,7 +23,7 @@ export function RootCauseSection({
           <h3 className="text-sm font-semibold">Root Cause Analysis</h3>
           <p className="text-xs text-muted-foreground mt-0.5">AI-generated patterns from complaint descriptions</p>
         </div>
-        <span className="flex items-center gap-1.5 rounded-full bg-violet-50 border border-violet-200 px-2.5 py-1 text-[11px] font-semibold text-violet-700">
+        <span className="flex items-center gap-1.5 rounded-full bg-violet-50 border border-violet-200 px-2.5 py-1 text-xs font-semibold text-violet-700">
           <Sparkles className="h-3 w-3" /> AI Generated
         </span>
       </div>
@@ -42,10 +42,10 @@ export function RootCauseSection({
       ) : !data ? (
         <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
           <div className="h-12 w-12 rounded-xl bg-violet-50 border border-violet-100 flex items-center justify-center mb-3">
-            <Sparkles className="h-5 w-5 text-violet-400" />
+            <Sparkles className="h-5 w-5 text-violet-700" />
           </div>
           <p className="text-sm font-medium">Run AI Analysis to generate insights</p>
-          <p className="text-xs mt-1 opacity-60">Analyzes complaint patterns using Llama 3.3</p>
+          <p className="text-xs mt-1 ">Analyzes complaint patterns with AI</p>
           <button
             onClick={onRun}
             className="mt-4 flex items-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-700 transition-colors"
@@ -65,14 +65,14 @@ export function RootCauseSection({
               <div key={i} className="rounded-xl border p-4 flex flex-col gap-3 hover:shadow-sm transition-shadow">
                 <div className="flex items-start justify-between gap-2">
                   <p className="text-sm font-semibold text-foreground leading-snug">{rc.title}</p>
-                  <span className={cn("shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-bold uppercase", sev.badge)}>
+                  <span className={cn("shrink-0 rounded-md border px-1.5 py-0.5 text-xs font-bold uppercase", sev.badge)}>
                     {rc.severity}
                   </span>
                 </div>
 
                 {/* Confidence bar */}
                 <div>
-                  <div className="flex justify-between text-[11px] text-muted-foreground mb-1">
+                  <div className="flex justify-between text-xs text-muted-foreground mb-1">
                     <span>Confidence</span>
                     <span className="font-semibold">{rc.confidence}%</span>
                   </div>
@@ -82,13 +82,13 @@ export function RootCauseSection({
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[11px] text-muted-foreground">{rc.complaint_count} complaints</span>
+                  <span className="text-xs text-muted-foreground">{rc.complaint_count} complaints</span>
                   {rc.categories_involved.map((cat) => (
-                    <span key={cat} className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">{cat}</span>
+                    <span key={cat} className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">{cat}</span>
                   ))}
                 </div>
 
-                <p className="text-[11px] text-muted-foreground leading-relaxed">{rc.suggested_action}</p>
+                <p className="text-xs text-muted-foreground leading-relaxed">{rc.suggested_action}</p>
               </div>
             );
           })}

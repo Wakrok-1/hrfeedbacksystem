@@ -4,7 +4,14 @@ import { Input } from "@/components/ui/input";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import type { ComplaintFormValues } from "@/pages/Submit/schema";
+import type { CategoryField, ComplaintFormValues } from "@/pages/Submit/schema";
+
+type Form = UseFormReturn<ComplaintFormValues>;
+
+function Problem({ form, field }: { form: Form; field: CategoryField }) {
+  const message = form.formState.errors.category_data?.[field]?.message;
+  return message ? <p data-problem className="mt-1 text-sm text-destructive">{message}</p> : null;
+}
 
 // ─── Canteen ────────────────────────────────────────────────────────────────
 
@@ -28,7 +35,7 @@ const TIME_PERIODS = [
   "Other / Lain-lain",
 ];
 
-export function CanteenFields({ form }: { form: UseFormReturn<ComplaintFormValues> }) {
+export function CanteenFields({ form }: { form: Form }) {
   const issueType = useWatch({ control: form.control, name: "category_data.issue_type" });
 
   return (
@@ -43,6 +50,7 @@ export function CanteenFields({ form }: { form: UseFormReturn<ComplaintFormValue
             <button
               key={type}
               type="button"
+              aria-pressed={issueType === type}
               onClick={() => form.setValue("category_data.issue_type", type, { shouldValidate: true })}
               className={`rounded-lg border px-3 py-2 text-left text-sm transition-colors ${
                 issueType === type
@@ -54,11 +62,7 @@ export function CanteenFields({ form }: { form: UseFormReturn<ComplaintFormValue
             </button>
           ))}
         </div>
-        {form.formState.errors.category_data?.issue_type && (
-          <p className="mt-1 text-sm text-destructive">
-            {form.formState.errors.category_data.issue_type.message}
-          </p>
-        )}
+        <Problem form={form} field="issue_type" />
       </div>
 
       {/* Others free text */}
@@ -72,6 +76,7 @@ export function CanteenFields({ form }: { form: UseFormReturn<ComplaintFormValue
             placeholder="Describe the issue / Terangkan masalah"
             {...form.register("category_data.others_detail")}
           />
+        <Problem form={form} field="others_detail" />
         </div>
       )}
 
@@ -83,14 +88,10 @@ export function CanteenFields({ form }: { form: UseFormReturn<ComplaintFormValue
         <Input
           id="incident_date"
           type="date"
-          max={new Date().toISOString().split("T")[0]}
+          max={new Date().toLocaleDateString("en-CA")}
           {...form.register("category_data.incident_date")}
         />
-        {form.formState.errors.category_data?.incident_date && (
-          <p className="mt-1 text-sm text-destructive">
-            {form.formState.errors.category_data.incident_date.message}
-          </p>
-        )}
+        <Problem form={form} field="incident_date" />
       </div>
 
       {/* Time period */}
@@ -100,7 +101,7 @@ export function CanteenFields({ form }: { form: UseFormReturn<ComplaintFormValue
           onValueChange={(v) => form.setValue("category_data.time_period", v, { shouldValidate: true })}
           defaultValue={form.getValues("category_data.time_period")}
         >
-          <SelectTrigger>
+          <SelectTrigger aria-label="time period">
             <SelectValue placeholder="Select time period / Pilih waktu" />
           </SelectTrigger>
           <SelectContent>
@@ -109,6 +110,7 @@ export function CanteenFields({ form }: { form: UseFormReturn<ComplaintFormValue
             ))}
           </SelectContent>
         </Select>
+        <Problem form={form} field="time_period" />
       </div>
 
       {/* Specific time (optional) */}
@@ -122,6 +124,7 @@ export function CanteenFields({ form }: { form: UseFormReturn<ComplaintFormValue
           placeholder="e.g. 12:30 PM"
           {...form.register("category_data.specific_time")}
         />
+        <Problem form={form} field="specific_time" />
       </div>
     </div>
   );
@@ -139,7 +142,7 @@ const LOCKER_ISSUE_TYPES = [
   "Others / Lain-lain",
 ];
 
-export function LockerFields({ form }: { form: UseFormReturn<ComplaintFormValues> }) {
+export function LockerFields({ form }: { form: Form }) {
   const issueType = useWatch({ control: form.control, name: "category_data.issue_type" });
 
   return (
@@ -150,7 +153,7 @@ export function LockerFields({ form }: { form: UseFormReturn<ComplaintFormValues
           onValueChange={(v) => form.setValue("category_data.issue_type", v, { shouldValidate: true })}
           defaultValue={form.getValues("category_data.issue_type")}
         >
-          <SelectTrigger>
+          <SelectTrigger aria-label="issue type">
             <SelectValue placeholder="Select issue type / Pilih jenis masalah" />
           </SelectTrigger>
           <SelectContent>
@@ -159,11 +162,7 @@ export function LockerFields({ form }: { form: UseFormReturn<ComplaintFormValues
             ))}
           </SelectContent>
         </Select>
-        {form.formState.errors.category_data?.issue_type && (
-          <p className="mt-1 text-sm text-destructive">
-            {form.formState.errors.category_data.issue_type.message}
-          </p>
-        )}
+        <Problem form={form} field="issue_type" />
       </div>
 
       {issueType?.startsWith("Others") && (
@@ -176,6 +175,7 @@ export function LockerFields({ form }: { form: UseFormReturn<ComplaintFormValues
             placeholder="Describe the issue / Terangkan masalah"
             {...form.register("category_data.others_detail")}
           />
+        <Problem form={form} field="others_detail" />
         </div>
       )}
     </div>
@@ -203,7 +203,7 @@ const VEHICLE_ISSUE_SUBS = [
 
 const TRANSPORT_COMPANIES = ["Icon Trans", "Siva Jaya", "Sudi Jaya", "SH Liew"];
 
-export function TransportationFields({ form }: { form: UseFormReturn<ComplaintFormValues> }) {
+export function TransportationFields({ form }: { form: Form }) {
   const category = useWatch({ control: form.control, name: "category_data.transport_category" });
   const subIssue = useWatch({ control: form.control, name: "category_data.sub_issue" });
 
@@ -221,7 +221,7 @@ export function TransportationFields({ form }: { form: UseFormReturn<ComplaintFo
           }}
           defaultValue={form.getValues("category_data.transport_category")}
         >
-          <SelectTrigger>
+          <SelectTrigger aria-label="transport category">
             <SelectValue placeholder="Select category / Pilih kategori" />
           </SelectTrigger>
           <SelectContent>
@@ -229,6 +229,7 @@ export function TransportationFields({ form }: { form: UseFormReturn<ComplaintFo
             <SelectItem value="Vehicle Issue">Vehicle Issue / Masalah Kenderaan</SelectItem>
           </SelectContent>
         </Select>
+        <Problem form={form} field="transport_category" />
       </div>
 
       {/* Sub-issue */}
@@ -236,10 +237,11 @@ export function TransportationFields({ form }: { form: UseFormReturn<ComplaintFo
         <div>
           <Label>Specific Issue / Masalah Spesifik <span className="text-destructive">*</span></Label>
           <Select
+            key={category} // other choices, so start empty again
             onValueChange={(v) => form.setValue("category_data.sub_issue", v, { shouldValidate: true })}
             defaultValue={form.getValues("category_data.sub_issue")}
           >
-            <SelectTrigger>
+            <SelectTrigger aria-label="sub issue">
               <SelectValue placeholder="Select issue / Pilih masalah" />
             </SelectTrigger>
             <SelectContent>
@@ -248,6 +250,7 @@ export function TransportationFields({ form }: { form: UseFormReturn<ComplaintFo
               ))}
             </SelectContent>
           </Select>
+        <Problem form={form} field="sub_issue" />
         </div>
       )}
 
@@ -262,30 +265,27 @@ export function TransportationFields({ form }: { form: UseFormReturn<ComplaintFo
             placeholder="Describe the issue / Terangkan masalah"
             {...form.register("category_data.others_detail")}
           />
+        <Problem form={form} field="others_detail" />
         </div>
       )}
 
       {/* Driver name */}
       <div>
         <Label htmlFor="driver_name">
-          Driver Name / Nama Pemandu <span className="text-destructive">*</span>
+          Driver Name / Nama Pemandu <span className="text-muted-foreground text-xs">(Optional / Pilihan)</span>
         </Label>
         <Input
           id="driver_name"
           placeholder="Full name / Nama penuh"
           {...form.register("category_data.driver_name")}
         />
-        {form.formState.errors.category_data?.driver_name && (
-          <p className="mt-1 text-sm text-destructive">
-            {form.formState.errors.category_data.driver_name.message}
-          </p>
-        )}
+        <Problem form={form} field="driver_name" />
       </div>
 
       {/* Vehicle plate */}
       <div>
         <Label htmlFor="vehicle_plate">
-          Vehicle Plate / Plat Kenderaan <span className="text-destructive">*</span>
+          Vehicle Plate / Plat Kenderaan <span className="text-muted-foreground text-xs">(Optional / Pilihan)</span>
         </Label>
         <Input
           id="vehicle_plate"
@@ -293,11 +293,7 @@ export function TransportationFields({ form }: { form: UseFormReturn<ComplaintFo
           className="uppercase"
           {...form.register("category_data.vehicle_plate")}
         />
-        {form.formState.errors.category_data?.vehicle_plate && (
-          <p className="mt-1 text-sm text-destructive">
-            {form.formState.errors.category_data.vehicle_plate.message}
-          </p>
-        )}
+        <Problem form={form} field="vehicle_plate" />
       </div>
 
       {/* Transport company */}
@@ -307,7 +303,7 @@ export function TransportationFields({ form }: { form: UseFormReturn<ComplaintFo
           onValueChange={(v) => form.setValue("category_data.transport_company", v, { shouldValidate: true })}
           defaultValue={form.getValues("category_data.transport_company")}
         >
-          <SelectTrigger>
+          <SelectTrigger aria-label="transport company">
             <SelectValue placeholder="Select company / Pilih syarikat" />
           </SelectTrigger>
           <SelectContent>
@@ -316,11 +312,7 @@ export function TransportationFields({ form }: { form: UseFormReturn<ComplaintFo
             ))}
           </SelectContent>
         </Select>
-        {form.formState.errors.category_data?.transport_company && (
-          <p className="mt-1 text-sm text-destructive">
-            {form.formState.errors.category_data.transport_company.message}
-          </p>
-        )}
+        <Problem form={form} field="transport_company" />
       </div>
     </div>
   );

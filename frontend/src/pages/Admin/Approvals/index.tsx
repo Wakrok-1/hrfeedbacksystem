@@ -2,11 +2,13 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCircle2, XCircle, Loader2, Clock, AlertTriangle,
-  ChevronDown, ChevronUp, ExternalLink, Paperclip, MessageSquare,
+  ChevronDown, ChevronUp, ExternalLink, MessageSquare,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { EvidenceFiles } from "@/components/EvidenceFiles";
+import { errorText } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { ComplaintDetail } from "@/pages/Admin/Complaints/ComplaintDetail";
@@ -95,13 +97,19 @@ export function AdminApprovalsPage() {
   }
 
   return (
-    <div className="p-7 space-y-5">
+    <div className="p-4 space-y-5 md:p-7">
       <div>
         <h1 className="text-xl font-bold tracking-tight">Approval Queue</h1>
         <p className="mt-0.5 text-sm text-muted-foreground">
           {isLoading ? "Loading..." : `${data?.total ?? 0} complaint${data?.total !== 1 ? "s" : ""} awaiting your decision`}
         </p>
       </div>
+
+      {(approveMutation.error ?? rejectMutation.error) && (
+        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
+          {errorText(approveMutation.error ?? rejectMutation.error, "That did not work. Try again.")}
+        </p>
+      )}
 
       {isLoading ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground py-8 justify-center">
@@ -151,7 +159,7 @@ function ApprovalCard({
   onReject: (notes: string) => void;
   onViewDetail: () => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(true);
   const [approveNotes, setApproveNotes] = useState("");
   const [rejectNotes, setRejectNotes] = useState("");
   const [rejectOpen, setRejectOpen] = useState(false);
@@ -176,23 +184,23 @@ function ApprovalCard({
       <div className="flex items-start justify-between gap-4 p-5">
         <div className="flex items-start gap-3 min-w-0">
           <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 border border-amber-200">
-            <Clock className="h-4 w-4 text-amber-600" />
+            <Clock className="h-4 w-4 text-amber-700" />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="font-mono text-sm font-semibold tracking-wide">{item.reference_id}</span>
               <span className={cn(
-                "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium",
+                "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
                 item.priority === "urgent"
                   ? "bg-red-50 text-red-700 border border-red-200"
                   : "bg-slate-100 text-slate-600 border border-slate-200"
               )}>
                 {item.priority}
               </span>
-              <span className="inline-flex items-center rounded-full border bg-blue-50 px-2 py-0.5 text-[11px] text-blue-700 border-blue-200">
+              <span className="inline-flex items-center rounded-full border bg-blue-50 px-2 py-0.5 text-xs text-blue-700 border-blue-200">
                 {item.category}
               </span>
-              <span className="text-[11px] text-muted-foreground font-medium">{item.plant}</span>
+              <span className="text-xs text-muted-foreground font-medium">{item.plant}</span>
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
               {item.submitter_name} · {item.submitter_employee_id}
@@ -207,12 +215,14 @@ function ApprovalCard({
         <div className="flex items-center gap-1 shrink-0">
           <button
             onClick={onViewDetail}
-            title="View full complaint"
+            aria-label={`Open ${item.reference_id}`}
             className="rounded-lg p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
           >
             <ExternalLink className="h-4 w-4" />
           </button>
           <button
+            aria-label={expanded ? "Show less" : "Show the complaint and the evidence"}
+            aria-expanded={expanded}
             onClick={() => setExpanded((v) => !v)}
             className="rounded-lg p-1.5 text-muted-foreground hover:text-foreground transition-colors"
           >
@@ -225,7 +235,7 @@ function ApprovalCard({
       {expanded && (
         <div className="px-5 pb-4 space-y-4">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">Complaint</p>
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">Complaint</p>
             <p className="text-sm leading-relaxed text-foreground/80 whitespace-pre-wrap bg-muted/40 rounded-lg p-3 border">
               {item.description}
             </p>
@@ -233,18 +243,18 @@ function ApprovalCard({
 
           {item.vendor_responses.length > 0 && (
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
                 Vendor Evidence ({item.vendor_responses.length})
               </p>
               <div className="space-y-3">
                 {item.vendor_responses.map((vr) => (
                   <div key={vr.id} className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3">
                     <div className="flex items-center gap-2 mb-1.5">
-                      <MessageSquare className="h-3.5 w-3.5 text-emerald-600" />
+                      <MessageSquare className="h-3.5 w-3.5 text-emerald-700" />
                       <span className="text-xs font-semibold text-emerald-700">
                         {vr.details?.by ?? "Vendor"}
                       </span>
-                      <span className="ml-auto text-[11px] text-muted-foreground">
+                      <span className="ml-auto text-xs text-muted-foreground">
                         {new Date(vr.created_at).toLocaleString("en-MY", {
                           day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
                         })}
@@ -258,34 +268,7 @@ function ApprovalCard({
                         <span className="font-medium">Action taken:</span> {vr.details.action_taken}
                       </p>
                     )}
-                    {vr.details?.attachment_urls && vr.details.attachment_urls.length > 0 && (
-                      <div className="mt-2 space-y-1">
-                        {vr.details.attachment_urls.map((url, i) => {
-                          const filename = url.split("/").pop() ?? `Evidence ${i + 1}`;
-                          const isImage = /\.(jpg|jpeg|png|gif|webp)$/i.test(url);
-                          return isImage ? (
-                            <a key={i} href={url} target="_blank" rel="noopener noreferrer">
-                              <img
-                                src={url}
-                                alt={filename}
-                                className="max-h-40 rounded-lg border object-contain cursor-pointer hover:opacity-90 transition-opacity"
-                              />
-                            </a>
-                          ) : (
-                            <a
-                              key={i}
-                              href={url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="flex items-center gap-2 rounded-lg border px-3 py-2 text-xs hover:border-primary hover:bg-primary/5 transition-all"
-                            >
-                              <Paperclip className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                              <span className="truncate">{filename}</span>
-                            </a>
-                          );
-                        })}
-                      </div>
-                    )}
+                    <EvidenceFiles urls={vr.details?.attachment_urls} />
                   </div>
                 ))}
               </div>
@@ -300,17 +283,18 @@ function ApprovalCard({
 
       {/* Action area */}
       <div className="border-t bg-muted/20 px-5 py-4 space-y-3">
-        <div className="flex gap-2 items-start">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
           <input
             type="text"
             value={approveNotes}
             onChange={(e) => setApproveNotes(e.target.value)}
+            aria-label={`Approval notes for ${item.reference_id}`}
             placeholder="Approval notes (optional)"
-            className="flex-1 h-8 rounded-md border bg-background px-3 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
+            className="h-10 rounded-md border sm:h-9 sm:flex-1 bg-background px-3 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
           />
           <Button
             size="sm"
-            className="h-8 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shrink-0"
+            className="h-9 gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white shrink-0"
             onClick={handleApprove}
             disabled={approving || rejecting}
           >
@@ -330,6 +314,7 @@ function ApprovalCard({
         ) : (
           <div className="space-y-2">
             <Textarea
+              aria-label="Rejection reason"
               placeholder="Rejection reason (required)"
               value={rejectNotes}
               onChange={(e) => setRejectNotes(e.target.value)}
@@ -368,7 +353,7 @@ function EmptyState() {
   return (
     <div className="flex flex-col items-center justify-center py-20 gap-3 text-center">
       <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 border border-emerald-200">
-        <CheckCircle2 className="h-6 w-6 text-emerald-600" />
+        <CheckCircle2 className="h-6 w-6 text-emerald-700" />
       </div>
       <div>
         <p className="font-semibold text-sm">All clear</p>

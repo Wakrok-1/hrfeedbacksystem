@@ -5,6 +5,8 @@ import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Modal } from "@/components/ui/modal";
+import { errorText } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
 interface VendorUser {
@@ -34,9 +36,7 @@ function AddVendorModal({ onClose }: { onClose: () => void }) {
       qc.invalidateQueries({ queryKey: ["admin-users"] });
       onClose();
     },
-    onError: (err: { response?: { data?: { detail?: string } } }) => {
-      setError(err.response?.data?.detail ?? "Failed to create vendor.");
-    },
+    onError: (err) => setError(errorText(err, "Failed to create vendor.")),
   });
 
   function set(field: string, value: string) {
@@ -45,18 +45,18 @@ function AddVendorModal({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl overflow-hidden">
+    <Modal label="Create vendor account" onClose={onClose} className="overflow-y-auto md:max-w-md">
         {/* Header */}
         <div className="bg-[#0F172A] px-6 py-4">
           <h2 className="text-base font-semibold text-white">Create Vendor Account</h2>
-          <p className="text-xs text-white/40 mt-0.5">Vendor will log in with their phone number and password.</p>
+          <p className="text-xs text-white/70 mt-0.5">Vendor will log in with their phone number and password.</p>
         </div>
 
         <div className="p-6 space-y-4">
           <div className="space-y-1.5">
-            <Label>Full Name</Label>
+            <Label htmlFor="vendor_full_name">Full Name</Label>
             <Input
+              id="vendor_full_name"
               placeholder="e.g. Canteen Services Sdn Bhd"
               value={form.full_name}
               onChange={(e) => set("full_name", e.target.value)}
@@ -65,10 +65,11 @@ function AddVendorModal({ onClose }: { onClose: () => void }) {
           </div>
 
           <div className="space-y-1.5">
-            <Label>Phone Number</Label>
+            <Label htmlFor="vendor_phone">Phone Number</Label>
             <Input
+              id="vendor_phone"
               type="tel"
-              placeholder="+60123456789"
+              placeholder="012-345 6789"
               value={form.phone}
               onChange={(e) => set("phone", e.target.value)}
             />
@@ -76,17 +77,20 @@ function AddVendorModal({ onClose }: { onClose: () => void }) {
           </div>
 
           <div className="space-y-1.5">
-            <Label>Password</Label>
+            <Label htmlFor="vendor_password">Password</Label>
             <div className="relative">
               <Input
+                id="vendor_password"
+                autoComplete="new-password"
                 type={showPw ? "text" : "password"}
-                placeholder="Set a strong password"
+                placeholder="At least 8 characters, with a number"
                 value={form.password}
                 onChange={(e) => set("password", e.target.value)}
                 className="pr-10"
               />
               <button
                 type="button"
+                aria-label={showPw ? "Hide password" : "Show password"}
                 onClick={() => setShowPw((v) => !v)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
               >
@@ -102,6 +106,7 @@ function AddVendorModal({ onClose }: { onClose: () => void }) {
                 <button
                   key={p}
                   type="button"
+                  aria-pressed={form.plant === p}
                   onClick={() => set("plant", p)}
                   className={cn(
                     "flex-1 rounded-lg border py-2 text-sm font-medium transition-all",
@@ -140,8 +145,7 @@ function AddVendorModal({ onClose }: { onClose: () => void }) {
             </Button>
           </div>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -165,9 +169,9 @@ export function AdminUsersPage() {
   });
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-4 space-y-6 md:p-6">
       {/* Page header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight">Vendor Accounts</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
@@ -195,52 +199,57 @@ export function AdminUsersPage() {
             <p className="text-sm text-muted-foreground">Click "Add Vendor" to create the first account.</p>
           </div>
         ) : (
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto"><table className="w-full text-sm">
             <thead>
               <tr className="border-b bg-muted/30">
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Name</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Phone</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Plant</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Created</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Status</th>
-                <th className="px-4 py-3" />
+                <th className="px-3 py-3 md:px-4 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Name</th>
+                <th className="px-3 py-3 md:px-4 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Phone</th>
+                <th className="hidden md:table-cell px-3 py-3 md:px-4 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Plant</th>
+                <th className="hidden md:table-cell px-3 py-3 md:px-4 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Created</th>
+                <th className="hidden md:table-cell px-3 py-3 md:px-4 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Status</th>
+                <th className="px-3 py-3 md:px-4"><span className="sr-only">Action</span></th>
               </tr>
             </thead>
             <tbody className="divide-y">
               {data.map((v) => (
                 <tr key={v.id} className="hover:bg-muted/20 transition-colors">
-                  <td className="px-4 py-3 font-medium">{v.full_name}</td>
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-3 md:px-4 font-medium">
+                    {v.full_name}
+                    {!v.is_active && <span className="block text-xs text-red-700 md:hidden">Inactive</span>}
+                  </td>
+                  <td className="px-3 py-3 md:px-4">
                     <span className="flex items-center gap-1.5 text-muted-foreground">
-                      <Phone className="h-3.5 w-3.5" />
+                      <Phone className="hidden h-3.5 w-3.5 md:block" />
                       {v.phone ?? "—"}
                     </span>
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="hidden px-3 py-3 md:table-cell md:px-4">
                     <span className="flex items-center gap-1.5 text-muted-foreground">
                       <MapPin className="h-3.5 w-3.5" />
                       {v.plant ?? "—"}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-muted-foreground">
+                  <td className="hidden px-3 py-3 text-muted-foreground md:table-cell md:px-4">
                     {new Date(v.created_at).toLocaleDateString("en-MY", { day: "numeric", month: "short", year: "numeric" })}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="hidden px-3 py-3 md:table-cell md:px-4">
                     {v.is_active ? (
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
                         <CheckCircle2 className="h-3 w-3" /> Active
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 border border-red-200 px-2.5 py-0.5 text-xs font-medium text-red-600">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 border border-red-200 px-2.5 py-0.5 text-xs font-medium text-red-700">
                         <XCircle className="h-3 w-3" /> Inactive
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="px-3 py-3 md:px-4 text-right">
                     <button
-                      onClick={() => toggleMutation.mutate(v.id)}
+                      onClick={() => {
+                        if (!v.is_active || window.confirm(`Deactivate ${v.full_name}? They can no longer sign in.`)) toggleMutation.mutate(v.id);
+                      }}
                       disabled={toggleMutation.isPending}
-                      className="text-xs text-muted-foreground hover:text-foreground underline-offset-2 hover:underline transition-colors disabled:opacity-50"
+                      className="text-xs font-medium text-muted-foreground underline underline-offset-2 hover:text-foreground transition-colors disabled:opacity-50"
                     >
                       {v.is_active ? "Deactivate" : "Activate"}
                     </button>
@@ -248,7 +257,7 @@ export function AdminUsersPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </div>
 

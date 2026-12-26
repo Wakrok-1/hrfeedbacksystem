@@ -5,21 +5,27 @@ export const api = axios.create({
   withCredentials: true, // send httpOnly cookies on every request
 });
 
-// Auto-refresh on 401 (skip for auth endpoints to avoid loops)
+// Many requests can find out at the same moment that the session ran out.
+// They all wait for this one refresh.
+let refreshing: Promise<unknown> | null = null;
+
+const NEVER_REFRESH = ["/api/auth/login", "/api/auth/refresh", "/api/auth/logout"];
+
 api.interceptors.response.use(
   (res) => res,
   async (error) => {
     const original = error.config;
-    const isAuthEndpoint = original.url?.includes("/api/auth/");
-    if (error.response?.status === 401 && !original._retry && !isAuthEndpoint) {
+    const url: string = original?.url ?? "";
+    if (error.response?.status === 401 && !original._retry && !NEVER_REFRESH.some((path) => url.includes(path))) {
       original._retry = true;
       try {
-        await api.post("/api/auth/refresh");
+        refreshing ??= api.post("/api/auth/refresh").finally(() => { refreshing = null; });
+        await refreshing;
         return api(original);
       } catch {
-        if (window.location.pathname !== "/login") {
-          window.location.href = "/login";
-        }
+        // "me" only asks who is here. On the public pages nobody is, and that is fine.
+        const publicPage = url.includes("/api/auth/me") || url.includes("/case-preview/");
+        if (!publicPage && window.location.pathname !== "/login") window.location.href = "/login";
       }
     }
     return Promise.reject(error);

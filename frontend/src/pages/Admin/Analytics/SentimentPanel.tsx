@@ -10,7 +10,7 @@ const TREND_ICON = {
 const TREND_STYLE = {
   improving: "bg-emerald-50 text-emerald-700 border-emerald-200",
   stable:    "bg-slate-50 text-slate-600 border-slate-200",
-  declining: "bg-red-50 text-red-600 border-red-200",
+  declining: "bg-red-50 text-red-700 border-red-200",
 };
 
 export function SentimentPanel({ data }: { data: SentimentData }) {
@@ -34,7 +34,7 @@ export function SentimentPanel({ data }: { data: SentimentData }) {
 
         {/* Overall Sentiment */}
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-3">Overall Sentiment</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">Overall Sentiment</p>
           <div className="flex flex-col items-center text-center">
             <span className="text-5xl mb-2">{emoji}</span>
             <p className="text-3xl font-bold text-foreground">
@@ -44,14 +44,14 @@ export function SentimentPanel({ data }: { data: SentimentData }) {
               <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
                 <div className={cn("h-full rounded-full transition-all", barColor)} style={{ width: `${pct}%` }} />
               </div>
-              <div className="flex justify-between text-[10px] text-muted-foreground mt-1">
+              <div className="flex justify-between text-xs text-muted-foreground mt-1">
                 <span>Distressed</span>
                 <span>Neutral</span>
                 <span>Positive</span>
               </div>
             </div>
             <span className={cn(
-              "flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold capitalize mt-1",
+              "flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold capitalize mt-1",
               TREND_STYLE[data.trend]
             )}>
               {TREND_ICON[data.trend]} {data.trend}
@@ -61,14 +61,14 @@ export function SentimentPanel({ data }: { data: SentimentData }) {
 
         {/* Trending Keywords */}
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-3">Trending Issues</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">Trending Issues</p>
           {data.trending_keywords.length === 0 ? (
             <p className="text-xs text-muted-foreground">No trending issues detected</p>
           ) : (
             <div className="flex flex-wrap gap-2">
               {data.trending_keywords.map((kw) => {
                 const relSize = kw.count / maxKwCount;
-                const fontSize = relSize > 0.7 ? "text-sm" : relSize > 0.4 ? "text-xs" : "text-[11px]";
+                const fontSize = relSize > 0.7 ? "text-sm" : relSize > 0.4 ? "text-xs" : "text-xs";
                 return (
                   <span
                     key={kw.word}
@@ -78,7 +78,7 @@ export function SentimentPanel({ data }: { data: SentimentData }) {
                     )}
                   >
                     {kw.word}
-                    <span className="ml-1 text-violet-400 text-[10px]">{kw.count}</span>
+                    <span className="ml-1 text-violet-700 text-xs">{kw.count}</span>
                   </span>
                 );
               })}
@@ -88,7 +88,7 @@ export function SentimentPanel({ data }: { data: SentimentData }) {
 
         {/* At-Risk Departments */}
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-3">At-Risk Departments</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">At-Risk Departments</p>
           {data.at_risk_departments.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-6 text-muted-foreground">
               <p className="text-xs">No departments at risk</p>
@@ -99,10 +99,10 @@ export function SentimentPanel({ data }: { data: SentimentData }) {
                 <div key={dept.department} className="flex items-center gap-3">
                   <div className="flex-1 min-w-0">
                     <p className="text-xs font-medium truncate">{dept.department}</p>
-                    <p className="text-[11px] text-muted-foreground">{dept.plant} · {dept.backlog_count} open</p>
+                    <p className="text-xs text-muted-foreground">{dept.plant} · {dept.backlog_count} open</p>
                   </div>
                   <span className={cn(
-                    "shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold border",
+                    "shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold border",
                     dept.sla_rate >= 80 ? "bg-emerald-50 text-emerald-700 border-emerald-200" :
                     dept.sla_rate >= 50 ? "bg-amber-50 text-amber-700 border-amber-200" :
                     "bg-red-50 text-red-700 border-red-200"
@@ -110,7 +110,7 @@ export function SentimentPanel({ data }: { data: SentimentData }) {
                     {dept.sla_rate}% SLA
                   </span>
                   {dept.backlog_age_days >= 14 && (
-                    <AlertTriangle className="h-3.5 w-3.5 text-red-500 shrink-0" />
+                    <AlertTriangle className="h-3.5 w-3.5 text-red-700 shrink-0" />
                   )}
                 </div>
               ))}

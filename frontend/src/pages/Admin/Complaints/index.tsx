@@ -40,13 +40,13 @@ const CAT_DOT: Record<string, string> = {
 
 // Status: single source of truth for colour + label
 const STATUS: Record<ComplaintStatus, { color: string; label: string }> = {
-  new:               { color: "text-sky-600 bg-sky-50 ring-sky-200/60",       label: "New"               },
-  in_progress:       { color: "text-blue-600 bg-blue-50 ring-blue-200/60",    label: "In Progress"       },
-  vendor_pending:    { color: "text-violet-600 bg-violet-50 ring-violet-200/60", label: "Vendor Pending" },
-  awaiting_approval: { color: "text-amber-600 bg-amber-50 ring-amber-200/60", label: "Awaiting Approval" },
-  escalated:         { color: "text-red-600 bg-red-50 ring-red-200/60",       label: "Escalated"         },
-  resolved:          { color: "text-emerald-600 bg-emerald-50 ring-emerald-200/60", label: "Resolved"    },
-  closed:            { color: "text-gray-500 bg-gray-100 ring-gray-200/60",   label: "Closed"            },
+  new:               { color: "text-sky-700 bg-sky-50 ring-sky-200/60",       label: "New"               },
+  in_progress:       { color: "text-blue-700 bg-blue-50 ring-blue-200/60",    label: "In Progress"       },
+  vendor_pending:    { color: "text-violet-700 bg-violet-50 ring-violet-200/60", label: "Vendor Pending" },
+  awaiting_approval: { color: "text-amber-700 bg-amber-50 ring-amber-200/60", label: "Awaiting Approval" },
+  escalated:         { color: "text-red-700 bg-red-50 ring-red-200/60",       label: "Escalated"         },
+  resolved:          { color: "text-emerald-700 bg-emerald-50 ring-emerald-200/60", label: "Resolved"    },
+  closed:            { color: "text-gray-600 bg-gray-100 ring-gray-200/60",   label: "Closed"            },
 };
 
 function timeAgo(iso: string) {
@@ -83,7 +83,7 @@ export function AdminComplaintsPage({ initialPriority = "" }: { initialPriority?
       const url = URL.createObjectURL(new Blob([res.data], { type: "text/csv" }));
       const a = document.createElement("a");
       a.href = url;
-      a.download = `complaints_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.download = `complaints_${new Date().toLocaleDateString("en-CA")}.csv`;
       a.click();
       URL.revokeObjectURL(url);
     } finally {
@@ -115,7 +115,7 @@ export function AdminComplaintsPage({ initialPriority = "" }: { initialPriority?
     <div className="flex flex-col h-full">
 
       {/* ── Header ── */}
-      <div className="shrink-0 border-b bg-white px-8 pt-7 pb-0">
+      <div className="shrink-0 border-b bg-white px-4 pt-5 pb-0 md:px-8 md:pt-7">
         <div className="flex items-end justify-between mb-5">
           <div>
             <h1 className="text-2xl font-bold tracking-tight">Complaints</h1>
@@ -139,6 +139,7 @@ export function AdminComplaintsPage({ initialPriority = "" }: { initialPriority?
           {STATUS_TABS.map((tab) => (
             <button
               key={tab.value}
+              aria-pressed={statusFilter === tab.value}
               onClick={() => { setStatusFilter(tab.value as ComplaintStatus | ""); setPage(1); }}
               className={cn(
                 "shrink-0 px-4 py-2.5 text-sm border-b-2 transition-colors duration-150",
@@ -154,19 +155,21 @@ export function AdminComplaintsPage({ initialPriority = "" }: { initialPriority?
       </div>
 
       {/* ── Filters ── */}
-      <div className="shrink-0 bg-white border-b px-8 py-3 flex items-center gap-3">
-        <form onSubmit={handleSearch} className="relative flex-1 max-w-md">
+      <div className="shrink-0 bg-white border-b px-4 py-3 flex flex-wrap items-center gap-3 md:px-8">
+        <form onSubmit={handleSearch} className="relative min-w-[220px] flex-1 md:max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
           <Input
             className="pl-9 h-9 text-sm"
+            aria-label="Search complaints"
             placeholder="Search name, ID, reference, description..."
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
           />
         </form>
-        <div className="flex items-center gap-2 ml-auto">
+        <div className="flex items-center gap-2 md:ml-auto">
           {isSuperadmin && (
             <select
+              aria-label="Category"
               value={categoryFilter}
               onChange={(e) => { setCategoryFilter(e.target.value as Category | ""); setPage(1); }}
               className="h-9 rounded-lg border bg-white px-3 text-sm text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
@@ -175,6 +178,7 @@ export function AdminComplaintsPage({ initialPriority = "" }: { initialPriority?
             </select>
           )}
           <select
+            aria-label="Priority"
             value={priorityFilter}
             onChange={(e) => { setPriorityFilter(e.target.value as Priority | ""); setPage(1); }}
             className="h-9 rounded-lg border bg-white px-3 text-sm text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
@@ -187,7 +191,7 @@ export function AdminComplaintsPage({ initialPriority = "" }: { initialPriority?
       </div>
 
       {/* ── List ── */}
-      <div className="flex-1 overflow-auto bg-[#F7F8FA] px-8 py-6">
+      <div className="flex-1 bg-[#F7F8FA] px-4 py-5 md:px-8 md:py-6">
         {isLoading ? (
           <div className="flex items-center justify-center gap-2.5 py-32 text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -196,18 +200,18 @@ export function AdminComplaintsPage({ initialPriority = "" }: { initialPriority?
         ) : !data?.items.length ? (
           <div className="flex flex-col items-center justify-center py-32 text-muted-foreground">
             <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-white border">
-              <Inbox className="h-5 w-5 opacity-30" />
+              <Inbox className="h-5 w-5 " />
             </div>
             <p className="text-sm font-medium">No complaints found</p>
-            <p className="text-xs opacity-50 mt-1">Try adjusting your filters</p>
+            <p className="text-xs mt-1">Try adjusting your filters</p>
           </div>
         ) : (
           <>
             {/* Column header */}
-            <div className="mb-2 flex items-center px-4 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground/60">
+            <div className="mb-2 flex items-center px-4 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
               <span className="flex-1">Complaint</span>
               <span className="hidden sm:block w-36 text-right">Submitter</span>
-              <span className="w-36 text-right">Status</span>
+              <span className="hidden w-36 text-right md:block">Status</span>
               <span className="hidden sm:block w-20 text-right">Time</span>
             </div>
 
@@ -275,7 +279,7 @@ function ComplaintRow({
     <button
       onClick={onClick}
       className={cn(
-        "w-full text-left flex items-center gap-4 px-5 py-4 transition-colors hover:bg-slate-50/80 group",
+        "w-full text-left flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-4 md:flex-nowrap md:px-5 transition-colors hover:bg-slate-50/80 group",
         !isLast && "border-b border-border/50",
         isUrgent && "bg-red-50/30 hover:bg-red-50/50",
       )}
@@ -284,7 +288,7 @@ function ComplaintRow({
       <span className={cn("mt-0.5 h-2 w-2 shrink-0 rounded-full", dotColor)} />
 
       {/* Main — description + meta */}
-      <div className="flex-1 min-w-0 pr-4">
+      <div className="min-w-0 flex-1 md:pr-4">
         {/* Description — the thing admins actually read */}
         <p className={cn(
           "text-[14px] leading-snug line-clamp-2 mb-1",
@@ -293,25 +297,25 @@ function ComplaintRow({
           {c.description}
         </p>
         {/* Sub-line: classification + ref + plant */}
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
           {c.ai_classification ? (
-            <span className="font-medium text-foreground/60 truncate max-w-[200px]">{c.ai_classification}</span>
+            <span className="font-medium text-muted-foreground truncate max-w-[200px]">{c.ai_classification}</span>
           ) : (
-            <span className="text-foreground/40">{c.category}</span>
+            <span className="text-muted-foreground">{c.category}</span>
           )}
-          <span className="opacity-30">·</span>
-          <span className="font-mono opacity-50">{c.reference_id}</span>
-          <span className="opacity-30">·</span>
+          <span className="">·</span>
+          <span className="font-mono ">{c.reference_id}</span>
+          <span className="">·</span>
           <span>Plant {c.plant}</span>
           {isUrgent && (
             <>
-              <span className="opacity-30">·</span>
-              <span className="font-semibold text-red-500">Urgent</span>
+              <span className="">·</span>
+              <span className="font-semibold text-red-700">Urgent</span>
             </>
           )}
           {c.attachment_count > 0 && (
             <>
-              <span className="opacity-30">·</span>
+              <span className="">·</span>
               <span className="flex items-center gap-1">
                 <Paperclip className="h-3 w-3" />{c.attachment_count}
               </span>
@@ -327,9 +331,9 @@ function ComplaintRow({
       </div>
 
       {/* Status */}
-      <div className="w-36 shrink-0 flex justify-end">
+      <div className="ml-6 flex shrink-0 basis-full md:ml-0 md:w-36 md:basis-auto md:justify-end">
         <span className={cn(
-          "inline-block rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1",
+          "inline-block rounded-full px-2.5 py-1 text-xs font-semibold ring-1",
           st.color,
         )}>
           {st.label}
@@ -339,7 +343,7 @@ function ComplaintRow({
       {/* Time */}
       <div className="hidden sm:block w-20 shrink-0 text-right">
         <span className="flex items-center justify-end gap-1 text-xs text-muted-foreground">
-          <Clock className="h-3 w-3 opacity-50" />
+          <Clock className="h-3 w-3 " />
           {timeAgo(c.created_at)}
         </span>
       </div>

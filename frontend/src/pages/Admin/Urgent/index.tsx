@@ -116,7 +116,7 @@ const URGENCY_STYLES: Record<UrgencyLevel, {
     groupDot: "bg-red-500",
   },
   "overdue-high": {
-    badge: "bg-orange-500 text-white",
+    badge: "bg-orange-700 text-white",
     bar: "bg-orange-400",
     cardBorder: "border-orange-200 border-l-orange-400",
     text: "text-orange-700",
@@ -124,7 +124,7 @@ const URGENCY_STYLES: Record<UrgencyLevel, {
     groupDot: "bg-orange-400",
   },
   "overdue-low": {
-    badge: "bg-amber-500 text-white",
+    badge: "bg-amber-700 text-white",
     bar: "bg-amber-400",
     cardBorder: "border-amber-200 border-l-amber-400",
     text: "text-amber-700",
@@ -132,7 +132,7 @@ const URGENCY_STYLES: Record<UrgencyLevel, {
     groupDot: "bg-amber-400",
   },
   "warning": {
-    badge: "bg-yellow-500 text-white",
+    badge: "bg-yellow-700 text-white",
     bar: "bg-yellow-400",
     cardBorder: "border-yellow-200 border-l-yellow-400",
     text: "text-yellow-700",
@@ -140,7 +140,7 @@ const URGENCY_STYLES: Record<UrgencyLevel, {
     groupDot: "bg-yellow-400",
   },
   "ok": {
-    badge: "bg-blue-500 text-white",
+    badge: "bg-blue-700 text-white",
     bar: "bg-blue-400",
     cardBorder: "border-border border-l-blue-300",
     text: "text-blue-700",
@@ -184,38 +184,38 @@ export function AdminUrgentPage() {
   const overdueCount = sorted.filter((c) => getUrgency(c.created_at).level.startsWith("overdue")).length;
   const criticalCount = sorted.filter((c) => getUrgency(c.created_at).level === "overdue-critical").length;
   const activeCount = sorted.filter((c) => ["new", "in_progress", "vendor_pending"].includes(c.status)).length;
-  const needsVendor = sorted.filter((c) => c.status === "new").length;
+  const needsVendor = sorted.filter((c) => !c.assigned_vendor_id && !["resolved", "closed"].includes(c.status)).length;
 
   return (
     <div className="flex flex-col h-full bg-[#F7F8FA]">
 
       {/* ── Header ── */}
       <div className="shrink-0 bg-white border-b">
-        <div className="px-8 pt-7 pb-5">
+        <div className="px-4 pt-5 pb-4 md:px-8 md:pt-7 md:pb-5">
           <div className="flex items-center gap-2.5 mb-1">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-red-100">
-              <Flame className="h-4 w-4 text-red-600" />
+              <Flame className="h-4 w-4 text-red-700" />
             </div>
             <h1 className="text-2xl font-bold tracking-tight">Urgent Complaints</h1>
             {!isLoading && data && (
-              <span className="ml-1 rounded-full bg-red-100 px-2.5 py-0.5 text-sm font-bold text-red-600">
+              <span className="ml-1 rounded-full bg-red-100 px-2.5 py-0.5 text-sm font-bold text-red-700">
                 {data.total}
               </span>
             )}
           </div>
-          <p className="text-sm text-muted-foreground ml-10">
+          <p className="text-sm text-muted-foreground">
             72-hour SLA per case. Sorted by most overdue — act on critical cases first.
           </p>
         </div>
 
         {!isLoading && data && (
-          <div className="grid grid-cols-4 border-t divide-x">
+          <div className="grid grid-cols-2 gap-px border-t bg-border md:grid-cols-4">
             <StatCell
               value={overdueCount}
               label="Past SLA"
               sub="need immediate action"
               icon={<AlertTriangle className="h-4 w-4" />}
-              color="text-red-600"
+              color="text-red-700"
               bg="bg-red-50"
             />
             <StatCell
@@ -223,7 +223,7 @@ export function AdminUrgentPage() {
               label="Critical"
               sub=">72h overdue"
               icon={<Flame className="h-4 w-4" />}
-              color="text-red-600"
+              color="text-red-700"
               bg="bg-red-50"
             />
             <StatCell
@@ -231,7 +231,7 @@ export function AdminUrgentPage() {
               label="Unassigned"
               sub="no vendor yet"
               icon={<UserCheck className="h-4 w-4" />}
-              color="text-amber-600"
+              color="text-amber-700"
               bg="bg-amber-50"
             />
             <StatCell
@@ -239,7 +239,7 @@ export function AdminUrgentPage() {
               label="Active cases"
               sub="in progress"
               icon={<Clock className="h-4 w-4" />}
-              color="text-blue-600"
+              color="text-blue-700"
               bg="bg-blue-50"
             />
           </div>
@@ -247,7 +247,7 @@ export function AdminUrgentPage() {
       </div>
 
       {/* ── List ── */}
-      <div className="flex-1 overflow-auto px-8 py-6">
+      <div className="flex-1 px-4 py-5 md:px-8 md:py-6">
         {isLoading ? (
           <div className="flex items-center justify-center gap-2 py-32 text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -256,10 +256,10 @@ export function AdminUrgentPage() {
         ) : !sorted.length ? (
           <div className="flex flex-col items-center justify-center py-32 text-muted-foreground">
             <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 border border-emerald-100">
-              <ShieldAlert className="h-6 w-6 text-emerald-500" />
+              <ShieldAlert className="h-6 w-6 text-emerald-700" />
             </div>
             <p className="text-sm font-semibold text-emerald-700">All clear</p>
-            <p className="text-xs mt-1 opacity-60">No urgent complaints right now</p>
+            <p className="text-xs mt-1 ">No urgent complaints right now</p>
           </div>
         ) : (
           <div className="space-y-6">
@@ -273,7 +273,7 @@ export function AdminUrgentPage() {
                     <p className={cn("text-xs font-semibold uppercase tracking-widest", styles.text)}>
                       {styles.groupLabel}
                     </p>
-                    <span className={cn("ml-1 rounded-full px-2 py-0.5 text-[11px] font-bold", styles.badge)}>
+                    <span className={cn("ml-1 rounded-full px-2 py-0.5 text-xs font-bold", styles.badge)}>
                       {items.length}
                     </span>
                   </div>
@@ -307,14 +307,14 @@ function StatCell({ value, label, sub, icon, color, bg }: {
   value: number; label: string; sub: string; icon: React.ReactNode; color: string; bg: string;
 }) {
   return (
-    <div className="flex items-center gap-3 px-6 py-4">
+    <div className="flex items-center gap-3 bg-white px-4 py-3 md:px-6 md:py-4">
       <div className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", bg, color)}>
         {icon}
       </div>
       <div>
         <p className={cn("text-2xl font-bold leading-none", color)}>{value}</p>
-        <p className="text-xs font-medium text-foreground/70 mt-0.5">{label}</p>
-        <p className="text-[11px] text-muted-foreground">{sub}</p>
+        <p className="text-xs font-medium text-muted-foreground mt-0.5">{label}</p>
+        <p className="text-xs text-muted-foreground">{sub}</p>
       </div>
     </div>
   );
@@ -342,12 +342,12 @@ function UrgentCard({ complaint: c, onClick }: { complaint: ComplaintListItem; o
         <div className={cn("h-full transition-all", styles.bar)} style={{ width: `${urg.pct}%` }} />
       </div>
 
-      <div className="px-5 py-4">
+      <div className="px-4 py-4 md:px-5">
         {/* Top row: time badge + description + status */}
-        <div className="flex items-start gap-4">
+        <div className="flex flex-wrap items-start gap-3 md:flex-nowrap md:gap-4">
           {/* Time badge */}
-          <div className={cn("shrink-0 rounded-xl px-3.5 py-3 text-center min-w-[76px]", styles.badge)}>
-            <p className="text-[10px] font-bold uppercase tracking-widest opacity-80 mb-0.5">
+          <div className={cn("shrink-0 rounded-xl px-3 py-2 text-center min-w-[68px] md:py-3", styles.badge)}>
+            <p className="text-xs font-bold uppercase tracking-widest mb-0.5">
               {urg.label}
             </p>
             <p className="text-[22px] font-extrabold leading-none tracking-tight">
@@ -361,21 +361,21 @@ function UrgentCard({ complaint: c, onClick }: { complaint: ComplaintListItem; o
           </div>
 
           {/* Main content */}
-          <div className="flex-1 min-w-0 pt-0.5">
+          <div className="min-w-0 flex-1 basis-[200px] pt-0.5">
             <p className="text-[14px] font-semibold text-foreground leading-snug line-clamp-2 mb-1.5">
               {c.description}
             </p>
             <div className="flex items-center flex-wrap gap-x-2 gap-y-1 text-xs text-muted-foreground">
               {c.ai_classification && (
-                <span className="font-medium text-foreground/60">{c.ai_classification}</span>
+                <span className="font-medium text-muted-foreground">{c.ai_classification}</span>
               )}
-              {c.ai_classification && <span className="opacity-30">·</span>}
-              <span className="font-mono opacity-50">{c.reference_id}</span>
-              <span className="opacity-30">·</span>
+              {c.ai_classification && <span className="">·</span>}
+              <span className="font-mono ">{c.reference_id}</span>
+              <span className="">·</span>
               <span>{c.category}</span>
-              <span className="opacity-30">·</span>
+              <span className="">·</span>
               <span>{c.submitter_name}</span>
-              <span className="opacity-30">·</span>
+              <span className="">·</span>
               <span>Plant {c.plant}</span>
             </div>
           </div>
@@ -397,8 +397,8 @@ function UrgentCard({ complaint: c, onClick }: { complaint: ComplaintListItem; o
           </div>
           <div className={cn(
             "flex items-center gap-1 text-xs font-semibold transition-all",
-            "opacity-0 group-hover:opacity-100",
-            isOverdue ? "text-red-500" : "text-muted-foreground",
+            "md:opacity-0 md:group-hover:opacity-100",
+            isOverdue ? "text-red-700" : "text-muted-foreground",
           )}>
             Open case <ArrowRight className="h-3.5 w-3.5" />
           </div>

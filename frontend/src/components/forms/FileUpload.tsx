@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Upload, X, FileVideo, ImageIcon } from "lucide-react";
+import { Upload, X, FileVideo } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "video/mp4", "video/quicktime"];
@@ -78,37 +78,40 @@ export function FileUpload({ files, onChange, error }: FileUploadProps) {
   return (
     <div className="space-y-3">
       {/* Drop zone */}
-      <div
+      <button
+        type="button"
+        disabled={files.length >= MAX_FILES}
         onClick={() => inputRef.current?.click()}
         onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}
         className={cn(
-          "flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed p-8 cursor-pointer transition-colors",
+          "flex w-full flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed p-8 cursor-pointer transition-colors",
           dragOver ? "border-primary bg-primary/5" : "border-muted-foreground/30 hover:border-primary/50",
-          files.length >= MAX_FILES && "pointer-events-none opacity-50"
+          files.length >= MAX_FILES && "pointer-events-none "
         )}
       >
         <Upload className="h-8 w-8 text-muted-foreground" />
         <p className="text-sm text-muted-foreground text-center">
-          <span className="font-medium text-primary">Click to upload</span> or drag and drop
+          <span className="font-medium text-primary">Choose a photo or video</span> / Pilih foto atau video
         </p>
         <p className="text-xs text-muted-foreground">
           JPG, PNG, MP4, MOV · Max {MAX_FILE_MB}MB per file · {MAX_TOTAL_MB}MB total · Up to {MAX_FILES} files
         </p>
-        <input
-          ref={inputRef}
-          type="file"
-          multiple
-          accept=".jpg,.jpeg,.png,.mp4,.mov"
-          className="hidden"
-          onChange={handleInputChange}
-        />
-      </div>
+      </button>
+      <input
+        ref={inputRef}
+        type="file"
+        multiple
+        accept=".jpg,.jpeg,.png,.mp4,.mov"
+        className="hidden"
+        aria-label="Photos or videos"
+        onChange={handleInputChange}
+      />
 
       {/* Validation error */}
       {(validationError || error) && (
-        <p className="text-sm text-destructive">{validationError ?? error}</p>
+        <p data-problem role="alert" className="text-sm text-destructive">{validationError ?? error}</p>
       )}
 
       {/* File previews */}
@@ -119,7 +122,8 @@ export function FileUpload({ files, onChange, error }: FileUploadProps) {
               <button
                 type="button"
                 onClick={() => removeFile(f.id)}
-                className="absolute -right-2 -top-2 z-10 rounded-full bg-destructive p-0.5 text-white hover:bg-destructive/90"
+                aria-label={`Remove ${f.file.name}`}
+                className="tight absolute -right-2 -top-2 z-10 rounded-full bg-destructive p-1.5 text-white hover:bg-destructive/90"
               >
                 <X className="h-3.5 w-3.5" />
               </button>

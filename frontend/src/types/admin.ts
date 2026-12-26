@@ -14,6 +14,7 @@ export interface ComplaintListItem {
   created_at: string;
   updated_at: string;
   attachment_count: number;
+  assigned_vendor_id: number | null;
 }
 
 export interface ComplaintsListResponse {

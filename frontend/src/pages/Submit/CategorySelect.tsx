@@ -17,7 +17,7 @@ const CATEGORIES: {
     ms: "Kantin",
     description: "Food quality, hygiene, service",
     color: "hover:border-orange-400 hover:bg-orange-50/50",
-    iconBg: "bg-orange-50 text-orange-600 group-hover:bg-orange-100",
+    iconBg: "bg-orange-50 text-orange-700 group-hover:bg-orange-100",
   },
   {
     key: "Locker",
@@ -26,7 +26,7 @@ const CATEGORIES: {
     ms: "Loker",
     description: "Damage, key issues, allocation",
     color: "hover:border-blue-400 hover:bg-blue-50/50",
-    iconBg: "bg-blue-50 text-blue-600 group-hover:bg-blue-100",
+    iconBg: "bg-blue-50 text-blue-700 group-hover:bg-blue-100",
   },
   {
     key: "ESD",
@@ -35,7 +35,7 @@ const CATEGORIES: {
     ms: "ESD",
     description: "Electrostatic discharge concerns",
     color: "hover:border-yellow-400 hover:bg-yellow-50/50",
-    iconBg: "bg-yellow-50 text-yellow-600 group-hover:bg-yellow-100",
+    iconBg: "bg-yellow-50 text-yellow-700 group-hover:bg-yellow-100",
   },
   {
     key: "Transportation",
@@ -44,7 +44,7 @@ const CATEGORIES: {
     ms: "Pengangkutan",
     description: "Driver attitude, vehicle issues",
     color: "hover:border-green-400 hover:bg-green-50/50",
-    iconBg: "bg-green-50 text-green-600 group-hover:bg-green-100",
+    iconBg: "bg-green-50 text-green-700 group-hover:bg-green-100",
   },
 ];
 
@@ -66,7 +66,7 @@ export function CategorySelect({ onSelect }: CategorySelectProps) {
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
             Select the category that best describes your issue ·{" "}
-            <span className="text-muted-foreground/70">Pilih kategori yang berkaitan</span>
+            <span className="text-muted-foreground">Pilih kategori yang berkaitan</span>
           </p>
         </div>
 

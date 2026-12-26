@@ -1,25 +1,29 @@
+import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/context/AuthContext";
-import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { LoadingScreen, ProtectedRoute } from "@/components/ProtectedRoute";
 import { HomePage } from "@/pages/Home";
-import { SubmitPage } from "@/pages/Submit";
-import { TrackPage } from "@/pages/Track";
-import { LoginPage } from "@/pages/Login";
-import { AdminLayout } from "@/pages/Admin/layout";
-import { AdminDashboard } from "@/pages/Admin";
-import { AdminComplaintsPage } from "@/pages/Admin/Complaints";
-import { AdminUrgentPage } from "@/pages/Admin/Urgent";
-import { AdminUsersPage } from "@/pages/Admin/Users";
-import { AdminApprovalsPage } from "@/pages/Admin/Approvals";
-import { AdminAnalyticsPage } from "@/pages/Admin/Analytics";
-import { VendorLayout } from "@/pages/Vendor/layout";
-import { VendorDashboard } from "@/pages/Vendor";
-import { VendorComplaintsPage } from "@/pages/Vendor/Complaints";
-import { VendorCasePreviewPage } from "@/pages/Vendor/CasePreview";
+
+// Each page loads when it is opened. A worker on a phone does not need the charts of the admin.
+const AdminDashboard = lazy(() => import("@/pages/Admin").then((m) => ({ default: m.AdminDashboard })));
+const AdminComplaintsPage = lazy(() => import("@/pages/Admin/Complaints").then((m) => ({ default: m.AdminComplaintsPage })));
+const AdminUrgentPage = lazy(() => import("@/pages/Admin/Urgent").then((m) => ({ default: m.AdminUrgentPage })));
+const AdminUsersPage = lazy(() => import("@/pages/Admin/Users").then((m) => ({ default: m.AdminUsersPage })));
+const AdminApprovalsPage = lazy(() => import("@/pages/Admin/Approvals").then((m) => ({ default: m.AdminApprovalsPage })));
+const AdminAnalyticsPage = lazy(() => import("@/pages/Admin/Analytics").then((m) => ({ default: m.AdminAnalyticsPage })));
+const AdminLayout = lazy(() => import("@/pages/Admin/layout").then((m) => ({ default: m.AdminLayout })));
+const VendorLayout = lazy(() => import("@/pages/Vendor/layout").then((m) => ({ default: m.VendorLayout })));
+const VendorDashboard = lazy(() => import("@/pages/Vendor").then((m) => ({ default: m.VendorDashboard })));
+const VendorComplaintsPage = lazy(() => import("@/pages/Vendor/Complaints").then((m) => ({ default: m.VendorComplaintsPage })));
+const VendorCasePreviewPage = lazy(() => import("@/pages/Vendor/CasePreview").then((m) => ({ default: m.VendorCasePreviewPage })));
+const SubmitPage = lazy(() => import("@/pages/Submit").then((m) => ({ default: m.SubmitPage })));
+const TrackPage = lazy(() => import("@/pages/Track").then((m) => ({ default: m.TrackPage })));
+const LoginPage = lazy(() => import("@/pages/Login").then((m) => ({ default: m.LoginPage })));
 
 export default function App() {
   return (
     <AuthProvider>
+      <Suspense fallback={<LoadingScreen />}>
       <Routes>
         {/* Public */}
         <Route path="/" element={<HomePage />} />
@@ -40,7 +44,6 @@ export default function App() {
           <Route path="complaints" element={<AdminComplaintsPage />} />
           <Route path="complaints/urgent" element={<AdminUrgentPage />} />
           <Route path="users" element={<AdminUsersPage />} />
-          <Route path="departments" element={<div className="p-6 text-muted-foreground text-sm">Departments — coming next</div>} />
           <Route path="approvals" element={<AdminApprovalsPage />} />
           <Route path="analytics" element={<AdminAnalyticsPage />} />
         </Route>
@@ -63,6 +66,7 @@ export default function App() {
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
     </AuthProvider>
   );
 }

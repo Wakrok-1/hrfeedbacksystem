@@ -54,17 +54,18 @@ export function AdminLayout() {
 
       {/* Sidebar */}
       <aside className={cn(
-        "fixed inset-y-0 left-0 z-50 flex w-60 flex-col bg-[#0F172A] transition-transform duration-200 md:static md:translate-x-0 md:z-auto shrink-0",
-        sidebarOpen ? "translate-x-0" : "-translate-x-full"
+        "fixed inset-y-0 left-0 z-50 flex w-60 flex-col bg-[#0F172A] transition-transform duration-200 md:sticky md:top-0 md:h-screen md:translate-x-0 md:z-auto md:visible shrink-0",
+        sidebarOpen ? "translate-x-0" : "invisible -translate-x-full"
       )}>
         {/* Brand */}
         <div className="flex h-14 items-center gap-2.5 px-5 border-b border-white/5">
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-white text-[11px] font-bold">
+          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-white text-xs font-bold">
             HR
           </div>
           <span className="text-sm font-semibold text-white/90 tracking-tight">Feedback System</span>
           <button
-            className="ml-auto md:hidden text-white/40 hover:text-white/70"
+            aria-label="Close menu"
+            className="ml-auto md:hidden text-white/70 hover:text-white/70"
             onClick={() => setSidebarOpen(false)}
           >
             <X className="h-4 w-4" />
@@ -74,28 +75,28 @@ export function AdminLayout() {
         {/* Nav */}
         <nav className="flex-1 overflow-y-auto p-3 space-y-4">
           <div>
-            <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-white/25">Overview</p>
+            <p className="px-3 pb-1.5 text-xs font-semibold uppercase tracking-widest text-white/70">Overview</p>
             <NavItem to="/admin" icon={LayoutDashboard} label="Dashboard" end onClick={() => setSidebarOpen(false)} />
           </div>
           <div>
-            <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-white/25">Complaints</p>
+            <p className="px-3 pb-1.5 text-xs font-semibold uppercase tracking-widest text-white/70">Complaints</p>
             <NavItem to="/admin/complaints" icon={FileText} label="All Complaints" end onClick={() => setSidebarOpen(false)} />
-            <NavItem to="/admin/complaints/urgent" icon={AlertTriangle} label="Urgent" badge={urgentCount > 0 ? String(urgentCount > 99 ? "99+" : urgentCount) : undefined} badgeColor="bg-red-500" onClick={() => setSidebarOpen(false)} />
+            <NavItem to="/admin/complaints/urgent" icon={AlertTriangle} label="Urgent" badge={urgentCount > 0 ? String(urgentCount > 99 ? "99+" : urgentCount) : undefined} badgeColor="bg-red-700 text-white" onClick={() => setSidebarOpen(false)} />
           </div>
           <div>
-            <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-white/25">Analytics</p>
+            <p className="px-3 pb-1.5 text-xs font-semibold uppercase tracking-widest text-white/70">Analytics</p>
             <NavItem to="/admin/analytics" icon={BarChart3} label="Analytics & Insights" onClick={() => setSidebarOpen(false)} />
             <SoonItem icon={ClipboardList} label="Reports" />
           </div>
           <div>
-            <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-white/25">Management</p>
+            <p className="px-3 pb-1.5 text-xs font-semibold uppercase tracking-widest text-white/70">Management</p>
             <NavItem to="/admin/users" icon={Users} label="Users" onClick={() => setSidebarOpen(false)} />
             <SoonItem icon={Building2} label="Departments" />
             <SoonItem icon={UserCircle} label="Profile" />
           </div>
           {isSuperadmin && (
             <div>
-              <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-white/25">Superadmin</p>
+              <p className="px-3 pb-1.5 text-xs font-semibold uppercase tracking-widest text-white/70">Superadmin</p>
               <NavItem
                 to="/admin/approvals"
                 icon={ShieldCheck}
@@ -114,7 +115,7 @@ export function AdminLayout() {
             href="/submit"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-white/45 hover:bg-white/5 hover:text-white/80 transition-all duration-150"
+            className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-white/70 hover:bg-white/5 hover:text-white/80 transition-all duration-150"
           >
             <ExternalLink className="h-4 w-4 shrink-0" />
             Submit Form
@@ -125,12 +126,12 @@ export function AdminLayout() {
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-medium text-white/80">{user?.full_name}</p>
-              <p className="truncate text-[11px] text-white/35 capitalize">{user?.role}{user?.category ? ` · ${user.category}` : ""} · {user?.plant}</p>
+              <p className="truncate text-xs text-white/70 capitalize">{user?.role}{user?.category ? ` · ${user.category}` : ""} · {user?.role === "superadmin" ? "All plants" : user?.plant}</p>
             </div>
           </div>
           <button
             onClick={handleLogout}
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-white/35 hover:bg-white/5 hover:text-white/70 transition-all duration-150"
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-white/70 hover:bg-white/5 hover:text-white/70 transition-all duration-150"
           >
             <LogOut className="h-4 w-4" />
             Sign out
@@ -142,21 +143,21 @@ export function AdminLayout() {
       <div className="flex flex-1 flex-col min-w-0">
         {/* Mobile top bar */}
         <div className="flex h-12 items-center border-b bg-[#0F172A] px-4 md:hidden shrink-0">
-          <button onClick={() => setSidebarOpen(true)} className="text-white/60 hover:text-white">
+          <button aria-label="Open menu" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)} className="text-white/70 hover:text-white">
             <Menu className="h-5 w-5" />
           </button>
           <div className="flex items-center gap-2 ml-3">
-            <div className="flex h-6 w-6 items-center justify-center rounded bg-primary text-white text-[10px] font-bold">HR</div>
+            <div className="flex h-6 w-6 items-center justify-center rounded bg-primary text-white text-xs font-bold">HR</div>
             <span className="text-sm font-semibold text-white/90">Feedback System</span>
           </div>
           {urgentCount > 0 && (
-            <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-bold text-white">
+            <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-red-700 px-1.5 text-xs font-bold text-white">
               {urgentCount}
             </span>
           )}
         </div>
 
-        <main className="flex-1 overflow-auto">
+        <main className="flex-1">
           <Outlet />
         </main>
       </div>
@@ -178,14 +179,14 @@ function NavItem({
       className={({ isActive }) =>
         cn(
           "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-all duration-150",
-          isActive ? "bg-white/10 text-white font-medium" : "text-white/45 hover:bg-white/5 hover:text-white/80"
+          isActive ? "bg-white/10 text-white font-medium" : "text-white/70 hover:bg-white/5 hover:text-white/80"
         )
       }
     >
       <Icon className="h-4 w-4 shrink-0" />
       <span className="flex-1">{label}</span>
       {badge && (
-        <span className={cn("flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold", badgeColor)}>
+        <span className={cn("flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-xs font-bold", badgeColor)}>
           {badge}
         </span>
       )}
@@ -195,10 +196,10 @@ function NavItem({
 
 function SoonItem({ icon: Icon, label }: { icon: React.ElementType; label: string }) {
   return (
-    <div className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-white/20 cursor-not-allowed select-none">
+    <div className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-white/70 cursor-not-allowed select-none">
       <Icon className="h-4 w-4 shrink-0" />
       <span className="flex-1">{label}</span>
-      <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-white/30">Soon</span>
+      <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wider text-white/70">Soon</span>
     </div>
   );
 }

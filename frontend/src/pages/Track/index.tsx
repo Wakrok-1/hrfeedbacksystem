@@ -1,4 +1,4 @@
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   CheckCircle2, Clock, Loader2, AlertCircle,
@@ -17,12 +17,12 @@ async function fetchTracking(token: string): Promise<TrackingData> {
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 const STATUS_COLORS: Record<string, string> = {
-  new: "text-sky-600 bg-sky-50 border-sky-200",
-  in_progress: "text-blue-600 bg-blue-50 border-blue-200",
-  vendor_pending: "text-purple-600 bg-purple-50 border-purple-200",
-  awaiting_approval: "text-orange-600 bg-orange-50 border-orange-200",
-  escalated: "text-red-600 bg-red-50 border-red-200",
-  resolved: "text-green-600 bg-green-50 border-green-200",
+  new: "text-sky-700 bg-sky-50 border-sky-200",
+  in_progress: "text-blue-700 bg-blue-50 border-blue-200",
+  vendor_pending: "text-purple-700 bg-purple-50 border-purple-200",
+  awaiting_approval: "text-orange-700 bg-orange-50 border-orange-200",
+  escalated: "text-red-700 bg-red-50 border-red-200",
+  resolved: "text-green-700 bg-green-50 border-green-200",
   closed: "text-gray-600 bg-gray-50 border-gray-200",
 };
 
@@ -47,8 +47,16 @@ function formatDate(iso: string) {
   });
 }
 
-function formatAction(action: string) {
-  return action.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+const ACTIONS: Record<string, string> = {
+  complaint_submitted: "Complaint received / Aduan diterima",
+  admin_replied: "HR replied / HR telah membalas",
+  priority_changed: "Priority changed / Keutamaan ditukar",
+  vendor_response: "The vendor answered HR / Vendor telah menjawab HR",
+};
+
+function describe({ action, to }: TrackingData["timeline"][number]) {
+  if (action === "status_changed") return (to && STATUS_LABELS[to]) || "Status changed / Status ditukar";
+  return ACTIONS[action] ?? "Updated / Dikemas kini";
 }
 
 // ─── Sub-components ──────────────────────────────────────────────────────────
@@ -66,7 +74,7 @@ function StepIndicator({ steps }: { steps: TrackingData["steps"] }) {
                   ? "border-primary bg-primary text-white"
                   : step.completed
                   ? "border-primary bg-primary/10 text-primary"
-                  : "border-muted-foreground/30 bg-white text-muted-foreground/40"
+                  : "border-muted-foreground/30 bg-white text-muted-foreground"
               }`}
             >
               {step.completed && !step.active ? (
@@ -76,7 +84,7 @@ function StepIndicator({ steps }: { steps: TrackingData["steps"] }) {
               )}
             </div>
             <span
-              className={`hidden text-[10px] text-center w-16 sm:block ${
+              className={`hidden text-xs text-center w-16 sm:block ${
                 step.active ? "font-semibold text-primary" : "text-muted-foreground"
               }`}
             >
@@ -87,7 +95,7 @@ function StepIndicator({ steps }: { steps: TrackingData["steps"] }) {
           {/* Connector line */}
           {i < steps.length - 1 && (
             <div
-              className={`h-0.5 w-8 sm:w-12 mx-0.5 transition-colors ${
+              className={`h-0.5 w-4 sm:w-12 mx-0.5 transition-colors ${
                 steps[i + 1].completed ? "bg-primary" : "bg-muted-foreground/20"
               }`}
             />
@@ -125,7 +133,7 @@ function Timeline({ events }: { events: TrackingData["timeline"] }) {
             {i < events.length - 1 && <div className="mt-1 w-px flex-1 bg-border" />}
           </div>
           <div className="pb-4">
-            <p className="text-sm font-medium">{formatAction(event.action)}</p>
+            <p className="text-sm font-medium">{describe(event)}</p>
             <p className="text-xs text-muted-foreground">{formatDate(event.timestamp)}</p>
           </div>
         </div>
@@ -164,6 +172,7 @@ export function TrackPage() {
           <br />
           Semak pautan penjejakan anda dan cuba lagi.
         </p>
+        <Link to="/" className="mt-2 inline-flex min-h-[44px] items-center font-medium text-primary underline underline-offset-4">Back to home / Kembali</Link>
       </div>
     );
   }
@@ -182,7 +191,7 @@ export function TrackPage() {
       </div>
 
       {/* Reference + Status card */}
-      <div className="rounded-xl border bg-white p-6 shadow-sm space-y-4">
+      <div className="rounded-xl border bg-white p-4 sm:p-6 shadow-sm space-y-4">
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>
             <p className="text-xs text-muted-foreground uppercase tracking-wide">Reference ID</p>
@@ -216,11 +225,11 @@ export function TrackPage() {
       </div>
 
       {/* Step progress indicator */}
-      <div className="rounded-xl border bg-white p-6 shadow-sm">
+      <div className="rounded-xl border bg-white p-4 sm:p-6 shadow-sm">
         <h2 className="mb-5 text-sm font-semibold text-muted-foreground uppercase tracking-wide">
           Progress / Kemajuan
         </h2>
-        <div className="flex justify-center overflow-x-auto pb-2">
+        <div tabIndex={0} aria-label="Progress" role="group" className="flex overflow-x-auto pb-2 sm:justify-center">
           <StepIndicator steps={data.steps} />
         </div>
         <p className="mt-4 text-center text-sm font-medium text-primary sm:hidden">
@@ -228,12 +237,20 @@ export function TrackPage() {
         </p>
       </div>
 
+      {data.status_only && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
+          <p className="font-semibold">Only the status is shown here / Hanya status dipaparkan di sini</p>
+          <p className="mt-1">To read the reply from HR, open the private link you got after submitting. It is also in your email.</p>
+          <p className="mt-1">Untuk membaca balasan HR, buka pautan peribadi yang anda terima selepas menghantar aduan. Ia juga ada dalam e-mel anda.</p>
+        </div>
+      )}
+
       {/* HR Reply */}
       {data.reply && <ReplyCard reply={data.reply} />}
 
       {/* Attachments */}
       {data.attachments.length > 0 && (
-        <div className="rounded-xl border bg-white p-6 shadow-sm space-y-3">
+        <div className="rounded-xl border bg-white p-4 sm:p-6 shadow-sm space-y-3">
           <h2 className="font-semibold flex items-center gap-2">
             <Package className="h-4 w-4" />
             Your Attachments / Lampiran Anda
@@ -257,7 +274,7 @@ export function TrackPage() {
 
       {/* Timeline */}
       {data.timeline.length > 0 && (
-        <div className="rounded-xl border bg-white p-6 shadow-sm space-y-3">
+        <div className="rounded-xl border bg-white p-4 sm:p-6 shadow-sm space-y-3">
           <h2 className="font-semibold flex items-center gap-2">
             <Clock className="h-4 w-4" />
             Activity Timeline / Garis Masa Aktiviti

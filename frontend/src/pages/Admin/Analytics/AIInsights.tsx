@@ -24,12 +24,12 @@ export function AIInsightsSection({
   generatedAt?: Date | null;
 }) {
   const sentColor = (score: number) =>
-    score >= 0.2 ? "text-emerald-600 bg-emerald-50" :
-    score <= -0.2 ? "text-red-600 bg-red-50" : "text-amber-600 bg-amber-50";
+    score >= 0.2 ? "text-emerald-700 bg-emerald-50" :
+    score <= -0.2 ? "text-red-700 bg-red-50" : "text-amber-700 bg-amber-50";
 
   const trendIcon = (t: string) =>
-    t === "up" ? <TrendingUp className="h-3.5 w-3.5 text-red-500" /> :
-    t === "down" ? <TrendingDown className="h-3.5 w-3.5 text-emerald-500" /> :
+    t === "up" ? <TrendingUp className="h-3.5 w-3.5 text-red-700" /> :
+    t === "down" ? <TrendingDown className="h-3.5 w-3.5 text-emerald-700" /> :
     <Minus className="h-3.5 w-3.5 text-muted-foreground" />;
 
   if (isLoading) {
@@ -51,7 +51,7 @@ export function AIInsightsSection({
       <div className="rounded-xl border bg-white p-5">
         <div className="flex items-center gap-2 mb-5">
           <h3 className="text-sm font-semibold">AI-Powered Insights</h3>
-          <span className="flex items-center gap-1 rounded-full bg-violet-50 border border-violet-200 px-2.5 py-1 text-[11px] font-semibold text-violet-700">
+          <span className="flex items-center gap-1 rounded-full bg-violet-50 border border-violet-200 px-2.5 py-1 text-xs font-semibold text-violet-700">
             <Sparkles className="h-3 w-3" /> AI Generated
           </span>
         </div>
@@ -76,10 +76,10 @@ export function AIInsightsSection({
         <div className="rounded-xl border bg-white p-5">
           <h3 className="text-sm font-semibold mb-1">Category Performance Matrix</h3>
           <p className="text-xs text-muted-foreground mb-4">AI-analyzed performance across complaint categories</p>
-          <div className="overflow-x-auto">
+          <div tabIndex={0} className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
-                <tr className="border-b text-muted-foreground/60">
+                <tr className="border-b text-muted-foreground">
                   <th className="text-left pb-2 font-semibold">Category</th>
                   <th className="text-right pb-2 font-semibold">Avg Resolution (days)</th>
                   <th className="text-right pb-2 font-semibold">SLA Breach %</th>
@@ -145,7 +145,7 @@ export function AIInsightsSection({
               );
             })}
           </div>
-          <div className="mt-4 flex items-center justify-between text-[11px] text-muted-foreground/60">
+          <div className="mt-4 flex items-center justify-between text-xs text-muted-foreground">
             {generatedAt && <span>Analyzed {generatedAt.toLocaleTimeString("en-MY", { hour: "2-digit", minute: "2-digit" })}</span>}
             <span className="ml-auto">AI Confidence: High</span>
           </div>
@@ -158,7 +158,7 @@ export function AIInsightsSection({
             <p className="text-xs text-muted-foreground mb-4">Predictive analytics for resource planning</p>
             <div className="space-y-4">
               <div>
-                <p className="text-[11px] text-muted-foreground mb-1">Expected Ticket Volume</p>
+                <p className="text-xs text-muted-foreground mb-1">Expected Ticket Volume</p>
                 <p className="text-3xl font-bold text-foreground">
                   {data.predictive_forecast.expected_min}–{data.predictive_forecast.expected_max}
                   <span className="text-sm font-normal text-muted-foreground ml-2">tickets</span>
@@ -167,9 +167,9 @@ export function AIInsightsSection({
 
               {/* Capacity bar */}
               <div>
-                <div className="flex justify-between text-[11px] mb-1">
+                <div className="flex justify-between text-xs mb-1">
                   <span className="text-muted-foreground">Capacity Status</span>
-                  <span className={cn("capitalize font-semibold rounded-md px-2 py-0.5 text-[10px]",
+                  <span className={cn("capitalize font-semibold rounded-md px-2 py-0.5 text-xs",
                     CAP_STYLES[data.predictive_forecast.capacity_status] ?? CAP_STYLES.manageable
                   )}>
                     {data.predictive_forecast.capacity_status}

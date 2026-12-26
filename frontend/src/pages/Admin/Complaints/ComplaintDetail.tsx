@@ -3,7 +3,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { X, Paperclip, Loader2, ChevronRight, UserCheck, SendHorizonal, Send, CheckCircle2, Building2, Languages, Sparkles, Brain, AlertTriangle } from "lucide-react";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/modal";
 import { Textarea } from "@/components/ui/textarea";
+import { errorText } from "@/lib/errors";
+import { EvidenceFiles } from "@/components/EvidenceFiles";
 import { StatusBadge, PriorityBadge } from "./StatusBadge";
 import type { ComplaintDetail as ComplaintDetailType } from "@/types/admin";
 import type { ComplaintStatus, Priority } from "@/types/complaint";
@@ -19,6 +22,21 @@ interface Props {
 
 const STATUSES: ComplaintStatus[] = [
   "new", "in_progress", "vendor_pending", "escalated", "resolved", "closed",
+];
+const FINISHED: ComplaintStatus[] = ["resolved", "closed"];
+
+// What the employee picked in the form, in the order of the form
+const FORM_FIELDS: [string, string][] = [
+  ["issue_type", "Issue"],
+  ["transport_category", "About"],
+  ["sub_issue", "Issue"],
+  ["others_detail", "Details"],
+  ["incident_date", "Date"],
+  ["time_period", "Time"],
+  ["specific_time", "Exact time"],
+  ["transport_company", "Company"],
+  ["driver_name", "Driver"],
+  ["vehicle_plate", "Vehicle"],
 ];
 
 const STATUS_LABELS: Record<ComplaintStatus, string> = {
@@ -41,11 +59,15 @@ const ACTION_LABELS: Record<string, string> = {
   superadmin_approved: "Approved by superadmin",
   superadmin_rejected: "Rejected by superadmin",
   admin_replied: "Reply sent to employee",
+  vendor_response: "Vendor answered",
 };
 
 function formatActivityDetail(log: ComplaintDetailType["audit_logs"][0]) {
   if (!log.details) return null;
-  if (log.action === "status_changed") return `${log.details.from} → ${log.details.to}`;
+  if (log.action === "status_changed") {
+    const name = (value: unknown) => STATUS_LABELS[value as ComplaintStatus] ?? String(value);
+    return `${name(log.details.from)} → ${name(log.details.to)}`;
+  }
   if (log.action === "note_added") return String(log.details.note);
   if (log.action === "priority_changed") return `Marked as ${log.details.to}`;
   if (log.action === "submitted_for_approval") return log.details.notes ? `Notes: ${log.details.notes}` : null;
@@ -76,6 +98,7 @@ export function ComplaintDetail({ id, onClose }: Props) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["complaint", id] });
       qc.invalidateQueries({ queryKey: ["admin-complaints"] });
+      qc.invalidateQueries({ queryKey: ["admin-complaints-urgent"] });
     },
   });
 
@@ -136,6 +159,10 @@ export function ComplaintDetail({ id, onClose }: Props) {
   }, [data?.status]);
 
   const [replyContent, setReplyContent] = useState("");
+  const close = () => {
+    const unsent = note.trim() || replyContent.trim();
+    if (!unsent || window.confirm("Close without saving what you wrote?")) onClose();
+  };
   const [replySent, setReplySent] = useState(false);
 
   const replyMutation = useMutation({
@@ -166,9 +193,7 @@ export function ComplaintDetail({ id, onClose }: Props) {
       setTranslateMeta({ detected: d.detected_lang, target: d.target });
       setTranslateError(null);
     },
-    onError: (e: { response?: { data?: { detail?: string } } }) => {
-      setTranslateError(e.response?.data?.detail ?? "Translation failed");
-    },
+    onError: (e) => setTranslateError(errorText(e, "Translation failed")),
   });
 
   // AI Explain
@@ -182,9 +207,7 @@ export function ComplaintDetail({ id, onClose }: Props) {
       return res.data.data;
     },
     onSuccess: (d) => { setAiExplain(d); setAiExplainError(null); },
-    onError: (e: { response?: { data?: { detail?: string } } }) => {
-      setAiExplainError(e.response?.data?.detail ?? "Analysis failed");
-    },
+    onError: (e) => setAiExplainError(errorText(e, "Analysis failed")),
   });
 
   // AI Draft reply
@@ -196,9 +219,7 @@ export function ComplaintDetail({ id, onClose }: Props) {
       return res.data.data.draft;
     },
     onSuccess: (draft) => { setReplyContent(draft); setAiDraftError(null); },
-    onError: (e: { response?: { data?: { detail?: string } } }) => {
-      setAiDraftError(e.response?.data?.detail ?? "Draft generation failed");
-    },
+    onError: (e) => setAiDraftError(errorText(e, "Draft generation failed")),
   });
 
   const { data: vendors } = useQuery<Vendor[]>({
@@ -210,15 +231,23 @@ export function ComplaintDetail({ id, onClose }: Props) {
     staleTime: 300_000,
   });
 
+  // An admin finishes a case with the approval below. A superadmin can also do it directly.
+  const mayset = (status: ComplaintStatus) =>
+    !FINISHED.includes(status) || user?.role === "superadmin" || (!!data && FINISHED.includes(data.status));
+
+  const actionError =
+    statusMutation.error ?? priorityMutation.error ?? assignVendorMutation.error ??
+    submitApprovalMutation.error ?? noteMutation.error ?? replyMutation.error;
+  const formAnswers = FORM_FIELDS.filter(([key]) => data?.category_data?.[key]);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 backdrop-blur-sm">
-      <div className="relative flex h-[90vh] w-full max-w-4xl flex-col rounded-2xl bg-white shadow-2xl overflow-hidden">
+    <Modal label={`Case ${data?.reference_id ?? ""}`} onClose={close} className="md:h-[90vh] md:max-w-4xl">
 
         {/* Header */}
-        <div className="shrink-0 flex items-start justify-between px-7 py-5 border-b bg-white">
+        <div className="shrink-0 flex items-start justify-between px-4 py-4 md:px-7 md:py-5 border-b bg-white">
           <div className="flex-1 min-w-0 pr-4">
             <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="font-mono text-xs text-muted-foreground/60 tracking-wide">{data?.reference_id ?? "…"}</span>
+              <span className="font-mono text-xs text-muted-foreground tracking-wide">{data?.reference_id ?? "…"}</span>
               {data && <StatusBadge status={data.status} />}
               {data && <PriorityBadge priority={data.priority} />}
             </div>
@@ -231,29 +260,35 @@ export function ComplaintDetail({ id, onClose }: Props) {
             {data && (
               <p className="mt-1 text-xs text-muted-foreground">
                 {data.submitter_name}
-                <span className="mx-1.5 opacity-40">·</span>
+                <span className="mx-1.5 ">·</span>
                 {data.submitter_employee_id}
-                <span className="mx-1.5 opacity-40">·</span>
+                <span className="mx-1.5 ">·</span>
                 Plant {data.plant}
-                <span className="mx-1.5 opacity-40">·</span>
+                <span className="mx-1.5 ">·</span>
                 {new Date(data.created_at).toLocaleDateString("en-MY", { day: "numeric", month: "long", year: "numeric" })}
               </p>
             )}
           </div>
-          <button onClick={onClose} className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors">
+          <button onClick={close} aria-label="Close" className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors">
             <X className="h-4 w-4" />
           </button>
         </div>
+
+        {actionError && (
+          <p role="alert" className="shrink-0 border-b bg-red-50 px-4 py-2.5 text-sm text-red-700 md:px-7">
+            {errorText(actionError, "That did not work. Try again.")}
+          </p>
+        )}
 
         {isLoading ? (
           <div className="flex flex-1 items-center justify-center text-muted-foreground gap-2">
             <Loader2 className="h-5 w-5 animate-spin" /> Loading...
           </div>
         ) : data ? (
-          <div className="flex flex-1 overflow-hidden">
+          <div className="flex flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
 
             {/* Left — main content */}
-            <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-7 py-6">
+            <div className="flex flex-col gap-6 px-4 py-5 md:flex-1 md:overflow-y-auto md:px-7 md:py-6">
 
               {/* Contact details — compact, only if email/phone present */}
               {(data.submitter_email || data.submitter_phone) && (
@@ -261,6 +296,19 @@ export function ComplaintDetail({ id, onClose }: Props) {
                   {data.submitter_email && <span>{data.submitter_email}</span>}
                   {data.submitter_phone && <span>{data.submitter_phone}</span>}
                 </div>
+              )}
+
+              {/* What was picked in the form */}
+              {formAnswers.length > 0 && (
+                <dl className="grid grid-cols-1 gap-x-6 gap-y-3 rounded-xl border px-4 py-3 text-sm sm:grid-cols-2">
+                  {formAnswers.map(([key, label]) => (
+                    <div key={key}>
+                      <dt className="text-xs text-muted-foreground">{label}</dt>
+                      {/* The form saves "Hygiene / Kebersihan" */}
+                      <dd className="font-medium">{String(data.category_data?.[key]).split(" / ")[0]}</dd>
+                    </div>
+                  ))}
+                </dl>
               )}
 
               {/* Description */}
@@ -276,7 +324,7 @@ export function ComplaintDetail({ id, onClose }: Props) {
                     <button
                       onClick={() => { setTranslatedText(null); setTranslateMeta(null); }}
                       className={cn(
-                        "rounded-md px-3 py-1 text-[11px] font-medium transition-all",
+                        "rounded-md px-3 py-1 text-xs font-medium transition-all",
                         !translateMeta ? "bg-foreground text-background shadow-sm" : "text-muted-foreground hover:text-foreground"
                       )}
                     >
@@ -286,7 +334,7 @@ export function ComplaintDetail({ id, onClose }: Props) {
                       onClick={() => translateMutation.mutate("en")}
                       disabled={translateMutation.isPending}
                       className={cn(
-                        "flex items-center gap-1 rounded-md px-3 py-1 text-[11px] font-medium transition-all disabled:opacity-60",
+                        "flex items-center gap-1 rounded-md px-3 py-1 text-xs font-medium transition-all disabled:opacity-60",
                         translateMeta?.target === "en" ? "bg-foreground text-background shadow-sm" : "text-muted-foreground hover:text-foreground"
                       )}
                     >
@@ -299,7 +347,7 @@ export function ComplaintDetail({ id, onClose }: Props) {
                       onClick={() => translateMutation.mutate("ms")}
                       disabled={translateMutation.isPending}
                       className={cn(
-                        "flex items-center gap-1 rounded-md px-3 py-1 text-[11px] font-medium transition-all disabled:opacity-60",
+                        "flex items-center gap-1 rounded-md px-3 py-1 text-xs font-medium transition-all disabled:opacity-60",
                         translateMeta?.target === "ms" ? "bg-foreground text-background shadow-sm" : "text-muted-foreground hover:text-foreground"
                       )}
                     >
@@ -310,18 +358,18 @@ export function ComplaintDetail({ id, onClose }: Props) {
                     </button>
                   </div>
                   {translateMutation.isPending && (
-                    <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+                    <span className="text-xs text-muted-foreground flex items-center gap-1">
                       <Loader2 className="h-3 w-3 animate-spin" /> Translating...
                     </span>
                   )}
                   {translateMeta && !translateMutation.isPending && (
-                    <span className="text-[11px] text-muted-foreground">
+                    <span className="text-xs text-muted-foreground">
                       Detected: {translateMeta.detected === "ms" ? "BM" : translateMeta.detected.toUpperCase()}
                     </span>
                   )}
                 </div>
                 {translateError && (
-                  <p className="mt-1.5 text-[11px] text-red-500 flex items-center gap-1">
+                  <p className="mt-1.5 text-xs text-red-700 flex items-center gap-1">
                     <AlertTriangle className="h-3 w-3" /> {translateError}
                   </p>
                 )}
@@ -335,33 +383,33 @@ export function ComplaintDetail({ id, onClose }: Props) {
                     className="group w-full flex items-center gap-4 rounded-xl border border-dashed border-violet-200 bg-violet-50/30 px-5 py-4 text-left transition-all hover:border-violet-300 hover:bg-violet-50/60"
                   >
                     <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-100 group-hover:bg-violet-200 transition-colors">
-                      <Brain className="h-4 w-4 text-violet-600" />
+                      <Brain className="h-4 w-4 text-violet-700" />
                     </div>
                     <div>
                       <p className="text-sm font-semibold text-foreground">AI Insight</p>
                       <p className="text-xs text-muted-foreground mt-0.5">Get an AI-powered analysis of this complaint</p>
                     </div>
-                    <Sparkles className="ml-auto h-4 w-4 text-violet-300 group-hover:text-violet-500 transition-colors" />
+                    <Sparkles className="ml-auto h-4 w-4 text-violet-700 group-hover:text-violet-500 transition-colors" />
                   </button>
                 )}
 
                 {aiExplainMutation.isPending && (
                   <div className="flex items-center gap-4 rounded-xl border border-violet-200 bg-violet-50/50 px-5 py-4">
                     <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-100">
-                      <Loader2 className="h-4 w-4 text-violet-600 animate-spin" />
+                      <Loader2 className="h-4 w-4 text-violet-700 animate-spin" />
                     </div>
                     <div>
                       <p className="text-sm font-semibold text-violet-700">Analysing complaint...</p>
-                      <p className="text-xs text-muted-foreground mt-0.5">Llama 3.3 is reading the details</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">The AI is reading the details</p>
                     </div>
                   </div>
                 )}
 
                 {aiExplainError && !aiExplain && (
-                  <div className="flex items-center gap-3 rounded-xl border border-red-100 bg-red-50 px-5 py-4 text-sm text-red-600">
+                  <div className="flex items-center gap-3 rounded-xl border border-red-100 bg-red-50 px-5 py-4 text-sm text-red-700">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
                     <span className="flex-1">{aiExplainError}</span>
-                    <button onClick={() => { setAiExplainError(null); }} className="text-[11px] font-medium text-red-400 hover:text-red-600 transition-colors">Dismiss</button>
+                    <button onClick={() => { setAiExplainError(null); }} className="text-xs font-medium text-red-700 hover:text-red-600 transition-colors">Dismiss</button>
                   </div>
                 )}
 
@@ -369,13 +417,13 @@ export function ComplaintDetail({ id, onClose }: Props) {
                   <div className="rounded-xl border border-violet-100 overflow-hidden">
                     <div className="flex items-center justify-between px-4 py-2.5 bg-violet-50 border-b border-violet-100">
                       <div className="flex items-center gap-2">
-                        <Brain className="h-3.5 w-3.5 text-violet-600" />
+                        <Brain className="h-3.5 w-3.5 text-violet-700" />
                         <span className="text-xs font-semibold text-violet-700">AI Insight</span>
-                        <span className="text-[10px] bg-violet-100 text-violet-500 rounded-full px-2 py-0.5 font-medium">Llama 3.3</span>
+                        <span className="text-xs bg-violet-100 text-violet-700 rounded-full px-2 py-0.5 font-medium">GPT-OSS</span>
                       </div>
                       <button
                         onClick={() => setAiExplain(null)}
-                        className="text-[11px] text-muted-foreground hover:text-foreground transition-colors"
+                        className="text-xs text-muted-foreground hover:text-foreground transition-colors"
                       >
                         Dismiss
                       </button>
@@ -384,17 +432,17 @@ export function ComplaintDetail({ id, onClose }: Props) {
                       <p className="text-[14px] text-foreground leading-relaxed">{aiExplain.summary}</p>
                       <div className="grid grid-cols-2 gap-2.5">
                         <div className="rounded-lg bg-slate-50 border px-3 py-2.5">
-                          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">Root Issue</p>
+                          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">Root Issue</p>
                           <p className="font-medium text-xs text-foreground leading-snug">{aiExplain.key_issue}</p>
                         </div>
                         <div className="rounded-lg bg-slate-50 border px-3 py-2.5">
-                          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">Severity</p>
+                          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">Severity</p>
                           <p className="text-xs text-foreground leading-snug">{aiExplain.severity_reason}</p>
                         </div>
                       </div>
                       {aiExplain.suggested_action && (
                         <div className="rounded-lg bg-amber-50 border border-amber-100 px-3 py-2.5">
-                          <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-600 mb-1">Suggested Action</p>
+                          <p className="text-xs font-semibold uppercase tracking-wider text-amber-700 mb-1">Suggested Action</p>
                           <p className="text-xs text-foreground">{aiExplain.suggested_action}</p>
                         </div>
                       )}
@@ -439,11 +487,11 @@ export function ComplaintDetail({ id, onClose }: Props) {
                       .map(log => (
                         <div key={log.id} className="rounded-xl border border-violet-100 bg-violet-50/40 p-4">
                           <div className="flex items-center gap-2 mb-2">
-                            <Building2 className="h-3.5 w-3.5 text-violet-600" />
+                            <Building2 className="h-3.5 w-3.5 text-violet-700" />
                             <span className="text-xs font-semibold text-violet-700">
                               {String(log.details?.by ?? "Vendor")}
                             </span>
-                            <span className="ml-auto text-[11px] text-muted-foreground">
+                            <span className="ml-auto text-xs text-muted-foreground">
                               {new Date(log.created_at).toLocaleString("en-MY", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
                             </span>
                           </div>
@@ -453,6 +501,7 @@ export function ComplaintDetail({ id, onClose }: Props) {
                               <span className="font-semibold text-foreground">Action taken:</span> {String(log.details.action_taken as string)}
                             </p>
                           )}
+                          <EvidenceFiles urls={log.details?.attachment_urls} />
                         </div>
                       ))}
                   </div>
@@ -464,6 +513,7 @@ export function ComplaintDetail({ id, onClose }: Props) {
                 <p className="mb-2 text-xs font-semibold text-muted-foreground">Internal Note</p>
                 <Textarea
                   rows={3}
+                  aria-label="Internal note"
                   placeholder="Add an internal note visible only to admins..."
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
@@ -495,27 +545,27 @@ export function ComplaintDetail({ id, onClose }: Props) {
                       className="group w-full flex items-center gap-3 rounded-lg border border-dashed border-amber-200 bg-amber-50/50 px-4 py-3 text-left transition-all hover:border-amber-300 hover:bg-amber-50 disabled:opacity-50"
                     >
                       <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-100 group-hover:bg-amber-200 transition-colors">
-                        <Sparkles className="h-3.5 w-3.5 text-amber-600" />
+                        <Sparkles className="h-3.5 w-3.5 text-amber-700" />
                       </div>
                       <div>
                         <p className="text-xs font-semibold text-amber-700">Generate with AI</p>
-                        <p className="text-[11px] text-muted-foreground">Draft a professional reply in seconds</p>
+                        <p className="text-xs text-muted-foreground">Draft a professional reply in seconds</p>
                       </div>
                     </button>
                   )}
 
                   {aiDraftMutation.isPending && (
                     <div className="flex items-center gap-3 rounded-lg border border-amber-100 bg-amber-50 px-4 py-3">
-                      <Loader2 className="h-4 w-4 text-amber-600 animate-spin shrink-0" />
+                      <Loader2 className="h-4 w-4 text-amber-700 animate-spin shrink-0" />
                       <div>
                         <p className="text-xs font-semibold text-amber-700">Generating reply draft...</p>
-                        <p className="text-[11px] text-muted-foreground">AI is crafting a professional response</p>
+                        <p className="text-xs text-muted-foreground">AI is crafting a professional response</p>
                       </div>
                     </div>
                   )}
 
                   {aiDraftError && (
-                    <div className="flex items-center gap-2 text-xs text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
+                    <div className="flex items-center gap-2 text-xs text-red-700 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
                       <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> {aiDraftError}
                     </div>
                   )}
@@ -523,14 +573,14 @@ export function ComplaintDetail({ id, onClose }: Props) {
                   {replyContent && (
                     <div className="flex items-center justify-between">
                       {aiDraftMutation.isSuccess && (
-                        <span className="flex items-center gap-1.5 text-[11px] text-amber-600 font-medium">
+                        <span className="flex items-center gap-1.5 text-xs text-amber-700 font-medium">
                           <Sparkles className="h-3 w-3" /> AI Generated — edit before sending
                         </span>
                       )}
                       <button
                         onClick={() => aiDraftMutation.mutate()}
                         disabled={aiDraftMutation.isPending}
-                        className="ml-auto flex items-center gap-1 text-[11px] text-muted-foreground hover:text-amber-600 transition-colors disabled:opacity-50"
+                        className="ml-auto flex items-center gap-1 text-xs text-muted-foreground hover:text-amber-600 transition-colors disabled:opacity-50"
                       >
                         <Sparkles className="h-3 w-3" /> Regenerate
                       </button>
@@ -539,6 +589,7 @@ export function ComplaintDetail({ id, onClose }: Props) {
 
                   <Textarea
                     rows={4}
+                    aria-label="Reply to employee"
                     placeholder="Write your response... or use AI to generate a draft above."
                     value={replyContent}
                     onChange={(e) => setReplyContent(e.target.value)}
@@ -576,7 +627,7 @@ export function ComplaintDetail({ id, onClose }: Props) {
                           <div>
                             <p className="text-sm font-medium">{ACTION_LABELS[log.action] ?? log.action}</p>
                             {detail && <p className="text-xs text-muted-foreground mt-0.5">{detail}</p>}
-                            <p className="text-[11px] text-muted-foreground/60 mt-0.5">
+                            <p className="text-xs text-muted-foreground mt-0.5">
                               {new Date(log.created_at).toLocaleString("en-MY", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
                             </p>
                           </div>
@@ -589,13 +640,13 @@ export function ComplaintDetail({ id, onClose }: Props) {
             </div>
 
             {/* Right — actions panel */}
-            <div className="w-56 shrink-0 space-y-5 border-l bg-[#F8F9FB] px-5 py-6 overflow-y-auto">
+            <div className="shrink-0 space-y-5 border-t bg-[#F8F9FB] px-4 py-5 md:w-60 md:overflow-y-auto md:border-l md:border-t-0 md:px-5 md:py-6">
 
               {/* Status */}
               <div>
                 <p className="mb-2 text-xs font-semibold text-muted-foreground">Change Status</p>
                 <div className="space-y-1">
-                  {STATUSES.filter((s) => s !== data.status).map((s) => (
+                  {STATUSES.filter((s) => s !== data.status && mayset(s)).map((s) => (
                     <button
                       key={s}
                       disabled={statusMutation.isPending}
@@ -606,7 +657,7 @@ export function ComplaintDetail({ id, onClose }: Props) {
                       )}
                     >
                       {STATUS_LABELS[s]}
-                      <ChevronRight className="h-3 w-3 opacity-40" />
+                      <ChevronRight className="h-3 w-3 " />
                     </button>
                   ))}
                 </div>
@@ -622,7 +673,7 @@ export function ComplaintDetail({ id, onClose }: Props) {
                   className="flex w-full items-center justify-between rounded-lg border bg-white px-3 py-2 text-xs font-medium hover:border-primary hover:bg-primary/5 hover:text-primary transition-all disabled:opacity-50"
                 >
                   Mark as {data.priority === "urgent" ? "Normal" : "Urgent"}
-                  <ChevronRight className="h-3 w-3 opacity-40" />
+                  <ChevronRight className="h-3 w-3 " />
                 </button>
               </div>
 
@@ -641,7 +692,7 @@ export function ComplaintDetail({ id, onClose }: Props) {
                       <div>
                         <p className="text-muted-foreground mb-0.5">AI Priority</p>
                         <span className={cn(
-                          "inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize",
+                          "inline-block rounded-full px-2 py-0.5 text-xs font-semibold capitalize",
                           data.ai_priority === "urgent"
                             ? "bg-red-100 text-red-700"
                             : "bg-slate-100 text-slate-600"
@@ -691,7 +742,7 @@ export function ComplaintDetail({ id, onClose }: Props) {
                         )}
                       >
                         <span>{v.full_name}</span>
-                        {data.assigned_vendor_id === v.id && <span className="text-[10px]">Assigned</span>}
+                        {data.assigned_vendor_id === v.id && <span className="text-xs">Assigned</span>}
                       </button>
                     ))}
                     {data.assigned_vendor_id && (
@@ -721,12 +772,13 @@ export function ComplaintDetail({ id, onClose }: Props) {
                       className="flex w-full items-center justify-between rounded-lg border bg-white px-3 py-2 text-xs font-medium hover:border-amber-400 hover:bg-amber-50 hover:text-amber-700 transition-all"
                     >
                       Request superadmin sign-off
-                      <ChevronRight className="h-3 w-3 opacity-40" />
+                      <ChevronRight className="h-3 w-3 " />
                     </button>
                   ) : (
                     <div className="space-y-2">
                       <input
                         type="text"
+                        aria-label="Notes for superadmin"
                         placeholder="Notes for superadmin (optional)"
                         value={approvalNotes}
                         onChange={(e) => setApprovalNotes(e.target.value)}
@@ -735,7 +787,7 @@ export function ComplaintDetail({ id, onClose }: Props) {
                       <div className="flex gap-1.5">
                         <Button
                           size="sm"
-                          className="h-7 flex-1 text-xs bg-amber-500 hover:bg-amber-600 text-white"
+                          className="h-7 flex-1 text-xs bg-amber-700 hover:bg-amber-800 text-white"
                           disabled={submitApprovalMutation.isPending}
                           onClick={() => submitApprovalMutation.mutate(approvalNotes || undefined)}
                         >
@@ -775,7 +827,6 @@ export function ComplaintDetail({ id, onClose }: Props) {
             </div>
           </div>
         ) : null}
-      </div>
-    </div>
+    </Modal>
   );
 }

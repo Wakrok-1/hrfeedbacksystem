@@ -31,16 +31,17 @@ export function VendorLayout() {
 
       {/* Sidebar */}
       <aside className={cn(
-        "fixed inset-y-0 left-0 z-50 flex w-56 flex-col bg-[#0F172A] transition-transform duration-200 md:static md:translate-x-0 md:z-auto shrink-0",
-        sidebarOpen ? "translate-x-0" : "-translate-x-full"
+        "fixed inset-y-0 left-0 z-50 flex w-56 flex-col bg-[#0F172A] transition-transform duration-200 md:sticky md:top-0 md:h-screen md:translate-x-0 md:z-auto md:visible shrink-0",
+        sidebarOpen ? "translate-x-0" : "invisible -translate-x-full"
       )}>
         <div className="flex h-14 items-center gap-2.5 px-5 border-b border-white/5">
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-emerald-500 text-white text-[11px] font-bold">
+          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-emerald-500 text-white text-xs font-bold">
             V
           </div>
           <span className="text-sm font-semibold text-white/90 tracking-tight">Vendor Portal</span>
           <button
-            className="ml-auto md:hidden text-white/40 hover:text-white/70"
+            aria-label="Close menu"
+            className="ml-auto md:hidden text-white/70 hover:text-white/70"
             onClick={() => setSidebarOpen(false)}
           >
             <X className="h-4 w-4" />
@@ -48,7 +49,7 @@ export function VendorLayout() {
         </div>
 
         <nav className="flex-1 p-3 space-y-0.5">
-          <p className="px-3 pt-3 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-white/25">Menu</p>
+          <p className="px-3 pt-3 pb-1.5 text-xs font-semibold uppercase tracking-widest text-white/70">Menu</p>
           {NAV.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
@@ -58,7 +59,7 @@ export function VendorLayout() {
               className={({ isActive }) =>
                 cn(
                   "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-all duration-150",
-                  isActive ? "bg-white/10 text-white font-medium" : "text-white/45 hover:bg-white/5 hover:text-white/80"
+                  isActive ? "bg-white/10 text-white font-medium" : "text-white/70 hover:bg-white/5 hover:text-white/80"
                 )
               }
             >
@@ -73,7 +74,7 @@ export function VendorLayout() {
             href="/submit"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-white/45 hover:bg-white/5 hover:text-white/80 transition-all duration-150 mb-1"
+            className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-white/70 hover:bg-white/5 hover:text-white/80 transition-all duration-150 mb-1"
           >
             <ExternalLink className="h-4 w-4 shrink-0" />
             Submit Form
@@ -84,12 +85,12 @@ export function VendorLayout() {
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-medium text-white/80">{user?.full_name}</p>
-              <p className="truncate text-[11px] text-white/35">Vendor · {user?.plant}</p>
+              <p className="truncate text-xs text-white/70">Vendor · {user?.plant}</p>
             </div>
           </div>
           <button
             onClick={handleLogout}
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-white/35 hover:bg-white/5 hover:text-white/70 transition-all duration-150"
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-white/70 hover:bg-white/5 hover:text-white/70 transition-all duration-150"
           >
             <LogOut className="h-4 w-4" />
             Sign out
@@ -101,16 +102,16 @@ export function VendorLayout() {
       <div className="flex flex-1 flex-col min-w-0">
         {/* Mobile top bar */}
         <div className="flex h-12 items-center border-b bg-[#0F172A] px-4 md:hidden shrink-0">
-          <button onClick={() => setSidebarOpen(true)} className="text-white/60 hover:text-white">
+          <button aria-label="Open menu" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)} className="text-white/70 hover:text-white">
             <Menu className="h-5 w-5" />
           </button>
           <div className="flex items-center gap-2 ml-3">
-            <div className="flex h-6 w-6 items-center justify-center rounded bg-emerald-500 text-white text-[10px] font-bold">V</div>
+            <div className="flex h-6 w-6 items-center justify-center rounded bg-emerald-500 text-white text-xs font-bold">V</div>
             <span className="text-sm font-semibold text-white/90">Vendor Portal</span>
           </div>
         </div>
 
-        <main className="flex-1 overflow-auto">
+        <main className="flex-1">
           <Outlet />
         </main>
       </div>

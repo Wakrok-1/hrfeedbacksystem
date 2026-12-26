@@ -1,15 +1,16 @@
 import { useNavigate } from "react-router-dom";
-import { useState } from "react";
-import { ArrowRight, Search, Shield, Users, Building2, ChevronRight } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowRight, Search, Shield, Users, Building2 } from "lucide-react";
+import { api } from "@/lib/api";
 
 const PATHS = [
   {
     key: "worker",
     icon: Users,
     label: "I'm an Employee",
-    sub: "Submit a workplace complaint or track an existing case",
-    cta: "Submit a Complaint",
-    ctaSecondary: "Track my case",
+    sub: "Submit a workplace complaint or check a case. Hantar aduan atau semak kes anda.",
+    cta: "Submit a Complaint · Hantar Aduan",
+    ctaSecondary: "Check my case · Semak kes",
     accent: "#22C55E",
     ring: "rgba(34,197,94,0.15)",
     border: "rgba(34,197,94,0.25)",
@@ -41,16 +42,27 @@ const PATHS = [
   },
 ] as const;
 
+const SERVER = {
+  waking: { text: "Starting…", color: "#FBBF24" },
+  online: { text: "Online", color: "#22C55E" },
+  offline: { text: "Not reachable", color: "#F87171" },
+};
+
 export function HomePage() {
   const navigate = useNavigate();
   const [trackRef, setTrackRef] = useState("");
   const [showTrack, setShowTrack] = useState(false);
+  // The free server sleeps when nobody uses it. Asking now wakes it up while the visitor still reads.
+  const [server, setServer] = useState<"waking" | "online" | "offline">("waking");
+  useEffect(() => {
+    api.get("/health", { timeout: 60_000 }).then(() => setServer("online")).catch(() => setServer("offline"));
+  }, []);
   const [hovered, setHovered] = useState<string | null>(null);
 
   function handleTrack(e: React.FormEvent) {
     e.preventDefault();
     const t = trackRef.trim();
-    if (t) navigate(`/track/${t}`);
+    if (t) navigate(`/track/${encodeURIComponent(t.split("/track/").pop()!)}`);
   }
 
   function handleAction(action: string, secondary = false) {
@@ -67,7 +79,7 @@ export function HomePage() {
       <div style={styles.grid} />
 
       {/* Header */}
-      <header style={styles.header}>
+      <header style={styles.header} className="home-header-inner">
         <div style={styles.logoWrap}>
           <div style={styles.logoMark}>HR</div>
           <div>
@@ -75,9 +87,9 @@ export function HomePage() {
             <div style={styles.logoSub}>Penang Operations</div>
           </div>
         </div>
-        <div style={styles.statusPill}>
-          <span style={styles.statusDot} />
-          System Online
+        <div role="status" style={styles.statusPill}>
+          <span style={{ ...styles.statusDot, background: SERVER[server].color }} />
+          {SERVER[server].text}
         </div>
       </header>
 
@@ -86,7 +98,7 @@ export function HomePage() {
         <div style={styles.eyebrowWrap}>
           <span style={styles.eyebrow}>Integrated Feedback Portal · 2026</span>
         </div>
-        <h1 style={styles.headline}>
+        <h1 style={styles.headline} className="home-hero-headline">
           Who are<br />
           <span style={styles.headlineAccent}>you today?</span>
         </h1>
@@ -96,7 +108,7 @@ export function HomePage() {
       </section>
 
       {/* Path cards */}
-      <main style={styles.cards}>
+      <main style={styles.cards} className="home-cards-grid">
         {PATHS.map((p, i) => {
           const Icon = p.icon;
           const isHovered = hovered === p.key;
@@ -131,12 +143,13 @@ export function HomePage() {
                   <input
                     autoFocus
                     type="text"
+                    aria-label="Reference ID"
                     placeholder="Enter reference ID (e.g. CN-001)"
                     value={trackRef}
                     onChange={(e) => setTrackRef(e.target.value)}
                     style={styles.trackInput}
                   />
-                  <button type="submit" style={{ ...styles.trackBtn, background: p.ring, borderColor: p.border, color: p.accent }}>
+                  <button type="submit" aria-label="Check" style={{ ...styles.trackBtn, background: p.ring, borderColor: p.border, color: p.accent }}>
                     <Search size={14} />
                   </button>
                 </form>
@@ -171,9 +184,9 @@ export function HomePage() {
         <div style={styles.footerLine} />
         <div style={styles.footerContent}>
           <span>Jabil Circuit Sdn Bhd · Penang</span>
-          <span style={{ opacity: 0.3 }}>·</span>
+          <span>·</span>
           <span>Confidential — Authorized personnel only</span>
-          <span style={{ opacity: 0.3 }}>·</span>
+          <span>·</span>
           <span>{new Date().getFullYear()}</span>
         </div>
       </footer>
@@ -192,8 +205,8 @@ export function HomePage() {
           .home-hero-headline { font-size: 38px !important; }
           .home-header-inner { padding: 14px 16px !important; }
         }
-        input::placeholder { color: rgba(255,255,255,0.2); }
-        input:focus { outline: none; border-color: rgba(255,255,255,0.25) !important; }
+        input::placeholder { color: rgba(255,255,255,0.6); }
+        input:focus { border-color: rgba(255,255,255,0.6) !important; }
         @media (prefers-reduced-motion: reduce) {
           .home-card-anim { animation: none !important; }
         }
@@ -246,7 +259,7 @@ const styles: Record<string, React.CSSProperties> = {
     border: "1px solid rgba(255,255,255,0.1)",
     fontFamily: "'Lexend', sans-serif",
     fontWeight: 700,
-    fontSize: 12,
+    fontSize: 14,
     letterSpacing: "0.05em",
     color: "#F8FAFC",
     flexShrink: 0,
@@ -259,8 +272,8 @@ const styles: Record<string, React.CSSProperties> = {
     letterSpacing: "0.01em",
   },
   logoSub: {
-    fontSize: 11,
-    color: "rgba(248,250,252,0.25)",
+    fontSize: 13,
+    color: "rgba(248,250,252,0.72)",
     marginTop: 1,
     letterSpacing: "0.04em",
   },
@@ -268,7 +281,7 @@ const styles: Record<string, React.CSSProperties> = {
     display: "flex",
     alignItems: "center",
     gap: 7,
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: 500,
     color: "rgba(34,197,94,0.85)",
     background: "rgba(34,197,94,0.07)",
@@ -289,17 +302,17 @@ const styles: Record<string, React.CSSProperties> = {
     position: "relative",
     zIndex: 1,
     textAlign: "center",
-    padding: "60px 24px 44px",
+    padding: "44px 24px 36px",
   },
   eyebrowWrap: {
     marginBottom: 18,
   },
   eyebrow: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: 500,
     letterSpacing: "0.14em",
     textTransform: "uppercase" as const,
-    color: "rgba(248,250,252,0.2)",
+    color: "rgba(248,250,252,0.72)",
   },
   headline: {
     fontFamily: "'Lexend', sans-serif",
@@ -315,8 +328,8 @@ const styles: Record<string, React.CSSProperties> = {
   },
   heroSub: {
     fontSize: 15,
-    fontWeight: 300,
-    color: "rgba(248,250,252,0.38)",
+    fontWeight: 400,
+    color: "rgba(248,250,252,0.72)",
     lineHeight: 1.7,
     margin: 0,
     maxWidth: 420,
@@ -370,8 +383,8 @@ const styles: Record<string, React.CSSProperties> = {
   },
   cardSub: {
     fontSize: 13,
-    fontWeight: 300,
-    color: "rgba(248,250,252,0.38)",
+    fontWeight: 400,
+    color: "rgba(248,250,252,0.72)",
     lineHeight: 1.65,
     margin: 0,
   },
@@ -386,7 +399,7 @@ const styles: Record<string, React.CSSProperties> = {
     border: "1px solid rgba(255,255,255,0.1)",
     borderRadius: 8,
     padding: "8px 12px",
-    fontSize: 12,
+    fontSize: 14,
     color: "#F8FAFC",
     fontFamily: "'Source Sans 3', sans-serif",
   },
@@ -394,8 +407,8 @@ const styles: Record<string, React.CSSProperties> = {
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    width: 34,
-    height: 34,
+    width: 44,
+    height: 44,
     borderRadius: 8,
     border: "1px solid",
     cursor: "pointer",
@@ -417,7 +430,7 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: 9,
     border: "none",
     fontFamily: "'Lexend', sans-serif",
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: 600,
     color: "#020617",
     cursor: "pointer",
@@ -435,9 +448,9 @@ const styles: Record<string, React.CSSProperties> = {
     border: "1px solid rgba(255,255,255,0.08)",
     background: "rgba(255,255,255,0.03)",
     fontFamily: "'Source Sans 3', sans-serif",
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: 400,
-    color: "rgba(248,250,252,0.45)",
+    color: "rgba(248,250,252,0.72)",
     cursor: "pointer",
     transition: "border-color 0.15s, color 0.15s",
   },
@@ -456,8 +469,8 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: "center",
     gap: 10,
     padding: "20px 24px",
-    fontSize: 11,
-    color: "rgba(248,250,252,0.18)",
+    fontSize: 13,
+    color: "rgba(248,250,252,0.72)",
     letterSpacing: "0.04em",
     flexWrap: "wrap" as const,
   },

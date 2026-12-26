@@ -41,6 +41,7 @@ class ComplaintListItem(BaseModel):
     created_at: datetime
     updated_at: datetime
     attachment_count: int = 0
+    assigned_vendor_id: int | None = None
 
     model_config = {"from_attributes": True}
 

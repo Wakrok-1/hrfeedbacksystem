@@ -12,7 +12,7 @@ function Empty({ message = "No data for selected period" }: { message?: string }
   return (
     <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
       <div className="h-10 w-10 rounded-xl bg-muted/50 flex items-center justify-center mb-3">
-        <svg className="h-5 w-5 opacity-30" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <svg className="h-5 w-5 " fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
         </svg>
       </div>
@@ -39,7 +39,7 @@ export function TrendChart({
 
   return (
     <div className="rounded-xl border bg-white p-5">
-      <div className="flex items-center justify-between mb-4">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold">Ticket Volume Trend</h3>
           <p className="text-xs text-muted-foreground">Complaints submitted vs resolved over time</p>
@@ -48,9 +48,10 @@ export function TrendChart({
           {(["day","week","month"] as Granularity[]).map((g) => (
             <button
               key={g}
+              aria-pressed={granularity === g}
               onClick={() => onGranularityChange(g)}
               className={cn(
-                "rounded-md px-3 py-1 text-[11px] font-medium transition-all capitalize",
+                "rounded-md px-3 py-1 text-xs font-medium transition-all capitalize",
                 granularity === g ? "bg-white shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"
               )}
             >
@@ -61,15 +62,15 @@ export function TrendChart({
       </div>
       {!data.length ? <Empty /> : (
         <ResponsiveContainer width="100%" height={220}>
-          <LineChart data={data} margin={{ top: 4, right: 16, left: -20, bottom: 0 }}>
+          <LineChart title="Complaints submitted and resolved over time" data={data} margin={{ top: 4, right: 16, left: -20, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-            <XAxis dataKey="date" tickFormatter={formatX} tick={{ fontSize: 11 }} />
-            <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
+            <XAxis dataKey="date" tickFormatter={formatX} tick={{ fontSize: 12 }} />
+            <YAxis tick={{ fontSize: 12 }} allowDecimals={false} />
             <Tooltip
               contentStyle={{ fontSize: 12, borderRadius: 8, border: "1px solid #e2e8f0" }}
               formatter={(v: number, name: string) => [v, name === "complaints_count" ? "Submitted" : "Resolved"]}
             />
-            <Legend formatter={(v) => v === "complaints_count" ? "Submitted" : "Resolved"} iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
+            <Legend formatter={(v) => <span className="text-muted-foreground">{v === "complaints_count" ? "Submitted" : "Resolved"}</span>} iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
             <Line type="monotone" dataKey="complaints_count" stroke="#8b5cf6" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
             <Line type="monotone" dataKey="resolved_count" stroke="#14b8a6" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
           </LineChart>
@@ -108,9 +109,11 @@ export function StatusDonut({ overview }: { overview: Record<string, number> }) 
       <p className="text-xs text-muted-foreground mb-4">Current breakdown by status</p>
       {!total ? <Empty /> : (
         <>
+          {/* The list below says the same in words */}
+          <div aria-hidden>
           <ResponsiveContainer width="100%" height={180}>
-            <PieChart>
-              <Pie
+            <PieChart accessibilityLayer={false} title="Complaints by status">
+              <Pie rootTabIndex={-1}
                 data={data} cx="50%" cy="50%" innerRadius={50} outerRadius={78}
                 paddingAngle={2} dataKey="value"
               >
@@ -123,9 +126,10 @@ export function StatusDonut({ overview }: { overview: Record<string, number> }) 
               />
             </PieChart>
           </ResponsiveContainer>
+          </div>
           <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 mt-2">
             {data.map((d) => (
-              <div key={d.name} className="flex items-center gap-1.5 text-[11px]">
+              <div key={d.name} className="flex items-center gap-1.5 text-xs">
                 <span className="h-2 w-2 rounded-full shrink-0" style={{ background: d.color }} />
                 <span className="text-muted-foreground truncate">{STATUS_LABELS[d.name]}</span>
                 <span className="font-semibold ml-auto">{d.value}</span>
@@ -147,10 +151,10 @@ export function CategoryBar({ data }: { data: CategoryStat[] }) {
       <p className="text-xs text-muted-foreground mb-4">Volume and resolution rate by category</p>
       {!data.length ? <Empty /> : (
         <ResponsiveContainer width="100%" height={220}>
-          <BarChart data={data} layout="vertical" margin={{ top: 0, right: 48, left: 16, bottom: 0 }}>
+          <BarChart title="Complaints by category" data={data} layout="vertical" margin={{ top: 0, right: 48, left: 16, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
-            <XAxis type="number" tick={{ fontSize: 11 }} />
-            <YAxis dataKey="category" type="category" tick={{ fontSize: 11 }} width={90} />
+            <XAxis type="number" tick={{ fontSize: 12 }} />
+            <YAxis dataKey="category" type="category" tick={{ fontSize: 12 }} width={90} />
             <Tooltip
               contentStyle={{ fontSize: 12, borderRadius: 8 }}
               formatter={(v: number, name: string) => [
@@ -176,12 +180,12 @@ export function PlantBar({ data }: { data: PlantStat[] }) {
       <p className="text-xs text-muted-foreground mb-4">Complaint volume by plant and status</p>
       {!data.length ? <Empty /> : (
         <ResponsiveContainer width="100%" height={220}>
-          <BarChart data={data} margin={{ top: 4, right: 16, left: -20, bottom: 0 }}>
+          <BarChart title="Complaints by plant" data={data} margin={{ top: 4, right: 16, left: -20, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
             <XAxis dataKey="plant" tick={{ fontSize: 12 }} />
-            <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
+            <YAxis tick={{ fontSize: 12 }} allowDecimals={false} />
             <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8 }} />
-            <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
+            <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} formatter={(name) => <span className="text-muted-foreground">{name}</span>} />
             <Bar dataKey="resolved"    name="Resolved"    fill="#14b8a6" radius={[3,3,0,0]} barSize={18} />
             <Bar dataKey="in_progress" name="In Progress" fill="#3b82f6" radius={[3,3,0,0]} barSize={18} />
             <Bar dataKey="pending"     name="Pending"     fill="#f59e0b" radius={[3,3,0,0]} barSize={18} />
@@ -206,10 +210,10 @@ export function VendorTable({ data }: { data: VendorPerf[] }) {
       <h3 className="text-sm font-semibold mb-1">Vendor Performance</h3>
       <p className="text-xs text-muted-foreground mb-4">Response rate and SLA compliance by vendor</p>
       {!data.length ? <Empty message="No vendors assigned" /> : (
-        <div className="overflow-x-auto">
+        <div tabIndex={0} className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead>
-              <tr className="border-b text-muted-foreground/60">
+              <tr className="border-b text-muted-foreground">
                 <th className="text-left pb-2 font-semibold">Vendor</th>
                 <th className="text-right pb-2 font-semibold">Assigned</th>
                 <th className="text-right pb-2 font-semibold">Resolved</th>
@@ -227,13 +231,13 @@ export function VendorTable({ data }: { data: VendorPerf[] }) {
                   <td className="py-2 text-right">{v.avg_response_time_hours}h</td>
                   <td className="py-2 text-right">
                     {v.sla_breaches > 0 ? (
-                      <span className="text-red-600 font-semibold">{v.sla_breaches}</span>
+                      <span className="text-red-700 font-semibold">{v.sla_breaches}</span>
                     ) : (
-                      <span className="text-emerald-600">0</span>
+                      <span className="text-emerald-700">0</span>
                     )}
                   </td>
                   <td className="py-2 text-right">
-                    <span className={cn("inline-block rounded-md border px-2 py-0.5 font-semibold text-[11px]", BAND_STYLES[v.color_band])}>
+                    <span className={cn("inline-block rounded-md border px-2 py-0.5 font-semibold text-xs", BAND_STYLES[v.color_band])}>
                       {v.reliability_score}%
                     </span>
                   </td>
@@ -274,20 +278,20 @@ export function ShiftHeatmap({ data }: { data: ShiftCell[] }) {
     <div className="rounded-xl border bg-white p-5">
       <h3 className="text-sm font-semibold mb-1">Complaint Pattern by Day &amp; Shift</h3>
       <p className="text-xs text-muted-foreground mb-4">Volume heatmap — darker = more complaints</p>
-      <div className="overflow-x-auto relative">
+      <div tabIndex={0} className="overflow-x-auto relative">
         <table className="w-full text-xs border-collapse">
           <thead>
             <tr>
               <th className="pb-2 w-24 text-left text-muted-foreground font-medium">Shift</th>
               {DAYS.map((d) => (
-                <th key={d} className="pb-2 text-center font-semibold text-muted-foreground/70 w-[calc((100%-6rem)/7)]">{d}</th>
+                <th key={d} className="pb-2 text-center font-semibold text-muted-foreground w-[calc((100%-6rem)/7)]">{d}</th>
               ))}
             </tr>
           </thead>
           <tbody>
             {SHIFTS.map((shift) => (
               <tr key={shift}>
-                <td className="py-1 pr-3 text-muted-foreground font-medium text-[11px] whitespace-nowrap">{shift}</td>
+                <td className="py-1 pr-3 text-muted-foreground font-medium text-xs whitespace-nowrap">{shift}</td>
                 {DAYS.map((day) => {
                   const cell = getCell(day, shift);
                   return (
@@ -329,11 +333,11 @@ export function ShiftHeatmap({ data }: { data: ShiftCell[] }) {
       </div>
       {/* Legend */}
       <div className="flex items-center gap-2 mt-3">
-        <span className="text-[11px] text-muted-foreground">Low</span>
+        <span className="text-xs text-muted-foreground">Low</span>
         {["bg-violet-100","bg-violet-200","bg-violet-300","bg-violet-500","bg-violet-700"].map((c) => (
           <span key={c} className={cn("h-3 w-6 rounded", c)} />
         ))}
-        <span className="text-[11px] text-muted-foreground">High</span>
+        <span className="text-xs text-muted-foreground">High</span>
       </div>
     </div>
   );

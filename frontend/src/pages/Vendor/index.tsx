@@ -29,7 +29,7 @@ function StatCard({ icon: Icon, label, value, iconBg, iconColor, badge }: {
   return (
     <div className="rounded-xl border bg-white p-5 shadow-sm relative">
       {badge !== undefined && badge > 0 && (
-        <span className="absolute top-3 right-3 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-bold text-white">
+        <span className="absolute top-3 right-3 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-700 px-1.5 text-xs font-bold text-white">
           {badge}
         </span>
       )}
@@ -58,7 +58,7 @@ export function VendorDashboard() {
   const progressPct = forecast > 0 ? Math.min(Math.round((thisMonth / forecast) * 100), 100) : 0;
 
   return (
-    <div className="p-7 space-y-7">
+    <div className="p-4 space-y-6 md:p-7 md:space-y-7">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-bold tracking-tight">Vendor Dashboard</h1>
@@ -82,7 +82,7 @@ export function VendorDashboard() {
         >
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <span className="font-semibold">{data!.urgent_open} urgent ticket{data!.urgent_open !== 1 ? "s" : ""}</span>
-          <span className="text-red-600">require immediate attention</span>
+          <span className="text-red-700">require immediate attention</span>
           <ArrowRight className="h-3.5 w-3.5 ml-auto" />
         </Link>
       )}
@@ -94,14 +94,14 @@ export function VendorDashboard() {
           label="Assigned to Me"
           value={isLoading ? "—" : (data?.total ?? 0)}
           iconBg="bg-blue-50"
-          iconColor="text-blue-600"
+          iconColor="text-blue-700"
         />
         <StatCard
           icon={Clock}
           label="Pending"
           value={isLoading ? "—" : (data?.pending ?? 0)}
           iconBg="bg-amber-50"
-          iconColor="text-amber-600"
+          iconColor="text-amber-700"
           badge={data?.urgent_open}
         />
         <StatCard
@@ -109,14 +109,14 @@ export function VendorDashboard() {
           label="In Progress"
           value={isLoading ? "—" : (data?.in_progress ?? 0)}
           iconBg="bg-violet-50"
-          iconColor="text-violet-600"
+          iconColor="text-violet-700"
         />
         <StatCard
           icon={CheckCircle2}
           label="Resolved"
           value={isLoading ? "—" : (data?.resolved ?? 0)}
           iconBg="bg-emerald-50"
-          iconColor="text-emerald-600"
+          iconColor="text-emerald-700"
         />
       </div>
 
@@ -125,7 +125,7 @@ export function VendorDashboard() {
         <div className="rounded-xl border bg-white p-5 shadow-sm">
           <div className="flex items-center gap-2 mb-4">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-50">
-              <BarChart3 className="h-4 w-4 text-sky-600" />
+              <BarChart3 className="h-4 w-4 text-sky-700" />
             </div>
             <div>
               <p className="text-sm font-semibold">Monthly Forecast</p>
@@ -172,9 +172,9 @@ export function VendorDashboard() {
 
       {!isLoading && data?.total === 0 && (
         <div className="rounded-xl border bg-white p-10 text-center shadow-sm">
-          <FileText className="mx-auto h-10 w-10 text-muted-foreground/25 mb-3" />
+          <FileText className="mx-auto h-10 w-10 text-muted-foreground mb-3" />
           <p className="font-medium text-muted-foreground">No complaints assigned yet</p>
-          <p className="text-sm text-muted-foreground/60 mt-1">The admin will assign complaints to you</p>
+          <p className="text-sm text-muted-foreground mt-1">The admin will assign complaints to you</p>
         </div>
       )}
     </div>

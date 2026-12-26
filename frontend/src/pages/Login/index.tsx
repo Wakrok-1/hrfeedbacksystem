@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loader2, ShieldCheck } from "lucide-react";
+import { errorText } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
 export function LoginPage() {
@@ -19,11 +20,13 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [waking, setWaking] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     setLoading(true);
+    const slow = setTimeout(() => setWaking(true), 4000);
     try {
       const user = await login(identifier, password, role);
       if (user.role === "vendor") {
@@ -31,13 +34,11 @@ export function LoginPage() {
       } else {
         navigate("/admin", { replace: true });
       }
-    } catch {
-      setError(
-        role === "vendor"
-          ? "Invalid phone number or password."
-          : "Invalid email or password."
-      );
+    } catch (err) {
+      setError(errorText(err, "Signing in did not work. Try again."));
     } finally {
+      clearTimeout(slow);
+      setWaking(false);
       setLoading(false);
     }
   }
@@ -60,13 +61,13 @@ export function LoginPage() {
           <h1 className="text-3xl font-bold leading-tight tracking-tight">
             Manage complaints<br />with confidence.
           </h1>
-          <p className="text-sm leading-relaxed text-white/50">
+          <p className="text-sm leading-relaxed text-white/70">
             A centralized platform for HR teams to receive, track, and resolve
             employee feedback efficiently.
           </p>
         </div>
 
-        <p className="text-xs text-white/30">Jabil HR Integrated Feedback System · {new Date().getFullYear()}</p>
+        <p className="text-xs text-white/70">Jabil HR Integrated Feedback System · {new Date().getFullYear()}</p>
       </div>
 
       {/* Right panel — form */}
@@ -87,11 +88,11 @@ export function LoginPage() {
 
           {/* Dev quick-fill */}
           <div className="mb-6 rounded-lg border border-dashed border-amber-300 bg-amber-50 p-3 space-y-2.5">
-            <p className="text-[11px] font-semibold text-amber-700 uppercase tracking-wider">Dev — quick fill</p>
+            <p className="text-xs font-semibold text-amber-700 uppercase tracking-wider">Dev — quick fill</p>
 
             {/* Superadmin + Vendors */}
             <div>
-              <p className="text-[10px] text-amber-600 font-medium mb-1">Management</p>
+              <p className="text-xs text-amber-700 font-medium mb-1">Management</p>
               <div className="flex flex-wrap gap-1.5">
                 {[
                   { label: "Superadmin", id: "superadmin@jabil.com", pw: "Admin@1234", role: "admin" as const },
@@ -102,7 +103,7 @@ export function LoginPage() {
                     key={c.label}
                     type="button"
                     onClick={() => { setRole(c.role); setIdentifier(c.id); setPassword(c.pw); setError(""); }}
-                    className="rounded-md bg-amber-100 border border-amber-200 px-2 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-200 transition-colors"
+                    className="tight rounded-md bg-amber-100 border border-amber-200 px-2 py-0.5 text-xs font-medium text-amber-800 hover:bg-amber-200 transition-colors"
                   >
                     {c.label}
                   </button>
@@ -132,14 +133,14 @@ export function LoginPage() {
               ]},
             ].map(({ plant, admins }) => (
               <div key={plant}>
-                <p className="text-[10px] text-amber-600 font-medium mb-1">Admin — {plant}</p>
+                <p className="text-xs text-amber-700 font-medium mb-1">Admin — {plant}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {admins.map((a) => (
                     <button
                       key={a.id}
                       type="button"
                       onClick={() => { setRole("admin"); setIdentifier(a.id); setPassword("Admin@1234"); setError(""); }}
-                      className="rounded-md bg-amber-100 border border-amber-200 px-2 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-200 transition-colors"
+                      className="tight rounded-md bg-amber-100 border border-amber-200 px-2 py-0.5 text-xs font-medium text-amber-800 hover:bg-amber-200 transition-colors"
                     >
                       {a.label}
                     </button>
@@ -155,9 +156,10 @@ export function LoginPage() {
               <button
                 key={r}
                 type="button"
+                aria-pressed={role === r}
                 onClick={() => { setRole(r); setIdentifier(""); setError(""); }}
                 className={cn(
-                  "flex-1 rounded-md py-1.5 text-sm font-medium transition-all",
+                  "tight min-h-[40px] flex-1 rounded-md py-1.5 text-sm font-medium transition-all",
                   role === r
                     ? "bg-white shadow-sm text-foreground"
                     : "text-muted-foreground hover:text-foreground"
@@ -189,6 +191,7 @@ export function LoginPage() {
               <Label htmlFor="password">Password</Label>
               <Input
                 id="password"
+                autoComplete="current-password"
                 type="password"
                 placeholder="••••••••"
                 value={password}
@@ -199,7 +202,7 @@ export function LoginPage() {
             </div>
 
             {error && (
-              <div className="rounded-lg bg-destructive/8 border border-destructive/20 px-3 py-2.5 text-sm text-destructive">
+              <div role="alert" className="rounded-lg bg-destructive/10 border border-destructive/20 px-3 py-2.5 text-sm text-destructive">
                 {error}
               </div>
             )}
@@ -207,6 +210,11 @@ export function LoginPage() {
             <Button type="submit" className="w-full h-10 font-medium" disabled={loading}>
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Sign in"}
             </Button>
+            {waking && (
+              <p role="status" className="text-center text-sm text-muted-foreground">
+                The server was asleep and is starting. This can take 30 seconds.
+              </p>
+            )}
           </form>
 
           <p className="mt-8 text-center text-xs text-muted-foreground">

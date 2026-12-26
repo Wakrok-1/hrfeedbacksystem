@@ -68,7 +68,7 @@ function DeptTable({ data }: { data: CategoryStat[] }) {
 
   return (
     <div className="rounded-xl border bg-white p-5">
-      <div className="flex items-center justify-between mb-4">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold">Department Performance</h3>
           <p className="text-xs text-muted-foreground mt-0.5">Resolution metrics by category</p>
@@ -77,6 +77,7 @@ function DeptTable({ data }: { data: CategoryStat[] }) {
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
           <input
             className="h-8 rounded-lg border bg-white pl-8 pr-3 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+            aria-label="Search category"
             placeholder="Search category..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -86,10 +87,10 @@ function DeptTable({ data }: { data: CategoryStat[] }) {
       {!filtered.length ? (
         <p className="text-xs text-muted-foreground py-6 text-center">No data found</p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
+        <div tabIndex={0} className="overflow-x-auto">
+          <table className="w-full min-w-[520px] text-xs">
             <thead>
-              <tr className="border-b text-muted-foreground/60">
+              <tr className="border-b text-muted-foreground">
                 {([
                   { key: "category", label: "Category" },
                   { key: "total", label: "Total" },
@@ -208,17 +209,18 @@ export function AdminAnalyticsPage() {
     <div className="flex flex-col h-full bg-[#F7F8FA]">
 
       {/* ── Header ── */}
-      <div className="shrink-0 bg-white border-b px-8 pt-7 pb-5">
-        <div className="flex items-start justify-between mb-4">
+      <div className="shrink-0 bg-white border-b px-4 pt-5 pb-4 md:px-8 md:pt-7 md:pb-5">
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold tracking-tight">Performance Analytics</h1>
             <p className="text-sm text-muted-foreground mt-0.5">
               Real-time insights · Predictive intelligence · Management dashboard
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {/* Live toggle */}
             <button
+              aria-pressed={isLive}
               onClick={() => setIsLive((v) => !v)}
               className={cn(
                 "flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-all",
@@ -234,6 +236,7 @@ export function AdminAnalyticsPage() {
               {(["today","7d","30d"] as DateRange[]).map((r) => (
                 <button
                   key={r}
+                  aria-pressed={range === r}
                   onClick={() => setRange(r)}
                   className={cn(
                     "rounded-md px-3 py-1.5 text-xs font-medium transition-all",
@@ -248,6 +251,7 @@ export function AdminAnalyticsPage() {
             {/* Refresh */}
             <button
               onClick={handleRefresh}
+              aria-label="Refresh"
               className="flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted/40 transition-colors"
             >
               <RefreshCw className="h-3.5 w-3.5" />
@@ -270,7 +274,7 @@ export function AdminAnalyticsPage() {
       </div>
 
       {/* ── Scrollable content ── */}
-      <div className="flex-1 overflow-auto px-8 py-6 space-y-5">
+      <div className="flex-1 px-4 py-5 space-y-5 md:px-8 md:py-6">
 
         {/* Anomalies */}
         {anomalies.data && anomalies.data.length > 0 && (
@@ -297,7 +301,7 @@ export function AdminAnalyticsPage() {
 
         {/* Status donut + Category bar */}
         {overview.data && byCategory.data && (
-          <div className="grid grid-cols-2 gap-4" style={{ gridTemplateColumns: "2fr 3fr" }}>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[2fr_3fr]">
             <StatusDonut overview={overview.data as unknown as Record<string, number>} />
             <CategoryBar data={byCategory.data} />
           </div>
@@ -305,7 +309,7 @@ export function AdminAnalyticsPage() {
 
         {/* Plant bar + Vendor table */}
         {byPlant.data && vendorPerf.data && (
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <PlantBar data={byPlant.data} />
             <VendorTable data={vendorPerf.data} />
           </div>

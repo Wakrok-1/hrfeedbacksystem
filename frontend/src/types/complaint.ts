@@ -25,7 +25,7 @@ export interface ComplaintSubmitPayload {
   plant: Plant;
   category: Category;
   description: string;
-  category_data?: Record<string, unknown>;
+  category_data?: Record<string, string>;
   attachment_urls?: UploadedFile[];
 }
 
@@ -57,6 +57,8 @@ export interface TrackingData {
   submitted_at: string;
   steps: TrackingStep[];
   reply: TrackingReply | null;
-  timeline: { action: string; details: Record<string, unknown>; timestamp: string }[];
+  timeline: { action: string; to: ComplaintStatus | null; timestamp: string }[];
+  /** Opened with the reference number, so without the reply, files and history */
+  status_only: boolean;
   attachments: { file_name: string; file_url: string; file_type: string }[];
 }

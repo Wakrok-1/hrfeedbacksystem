@@ -15,7 +15,6 @@ interface VendorComplaintItem {
   status: ComplaintStatus;
   priority: string;
   plant: string;
-  submitter_name: string;
   description: string;
   created_at: string;
   attachment_count: number;
@@ -60,7 +59,7 @@ export function VendorComplaintsPage() {
   });
 
   return (
-    <div className="p-7 space-y-5">
+    <div className="p-4 md:p-7 space-y-5">
       <div>
         <h1 className="text-xl font-bold tracking-tight">My Complaints</h1>
         <p className="mt-0.5 text-sm text-muted-foreground">
@@ -93,8 +92,8 @@ export function VendorComplaintsPage() {
           className={cn(
             "shrink-0 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all",
             urgentOnly
-              ? "bg-red-500 text-white shadow-sm"
-              : "border border-red-200 text-red-600 hover:bg-red-50"
+              ? "bg-red-700 text-white shadow-sm"
+              : "border border-red-200 text-red-700 hover:bg-red-50"
           )}
         >
           <AlertTriangle className="h-3.5 w-3.5" />
@@ -109,7 +108,7 @@ export function VendorComplaintsPage() {
           </div>
         ) : !data?.items.length ? (
           <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
-            <AlertTriangle className="h-8 w-8 mb-2 opacity-25" />
+            <AlertTriangle className="h-8 w-8 mb-2 " />
             <p className="text-sm font-medium">No complaints found</p>
           </div>
         ) : (
@@ -138,7 +137,7 @@ export function VendorComplaintsPage() {
                       c.priority === "urgent" && "bg-red-50/30 hover:bg-red-50/50"
                     )}
                   >
-                    <td className="px-5 py-3.5 font-mono text-xs font-semibold text-primary">{c.reference_id}</td>
+                    <td className="px-5 py-3.5"><button className="font-mono text-xs font-semibold text-primary">{c.reference_id}</button></td>
                     <td className="px-5 py-3.5 text-xs text-muted-foreground">{c.category}</td>
                     <td className="px-5 py-3.5 max-w-[200px]">
                       <p className="truncate text-xs">{c.description}</p>
@@ -154,7 +153,7 @@ export function VendorComplaintsPage() {
                     </td>
                     <td className="px-5 py-3.5">
                       {c.response_count > 0 && (
-                        <span className="flex items-center gap-1 text-xs text-emerald-600">
+                        <span className="flex items-center gap-1 text-xs text-emerald-700">
                           <MessageSquare className="h-3 w-3" /> {c.response_count}
                         </span>
                       )}
@@ -179,7 +178,7 @@ export function VendorComplaintsPage() {
                   )}
                 >
                   <div className="flex items-start justify-between gap-2 mb-2">
-                    <span className="font-mono text-xs font-semibold text-primary">{c.reference_id}</span>
+                    <button className="font-mono text-xs font-semibold text-primary">{c.reference_id}</button>
                     <StatusBadge status={c.status} />
                   </div>
                   <p className="text-sm text-foreground line-clamp-2 mb-2">{c.description}</p>
@@ -192,7 +191,7 @@ export function VendorComplaintsPage() {
                       </span>
                     )}
                     {c.response_count > 0 && (
-                      <span className="flex items-center gap-1 text-xs text-emerald-600">
+                      <span className="flex items-center gap-1 text-xs text-emerald-700">
                         <MessageSquare className="h-3 w-3" />{c.response_count}
                       </span>
                     )}

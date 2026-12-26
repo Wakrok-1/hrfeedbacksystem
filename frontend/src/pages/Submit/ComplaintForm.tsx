@@ -14,7 +14,8 @@ import {
 import { FileUpload, type LocalFile } from "@/components/forms/FileUpload";
 import { CanteenFields, LockerFields, TransportationFields } from "@/components/forms/CategoryFields";
 
-import { complaintFormSchema, type ComplaintFormValues } from "./schema";
+import { errorText } from "@/lib/errors";
+import { schemaFor, type ComplaintFormValues } from "./schema";
 import type { Category, ComplaintSubmitResult, UploadedFile } from "@/types/complaint";
 import { api } from "@/lib/api";
 
@@ -45,7 +46,7 @@ export function ComplaintForm({ category, onBack, onSuccess }: ComplaintFormProp
   const [fileError, setFileError] = useState<string | null>(null);
 
   const form = useForm<ComplaintFormValues>({
-    resolver: zodResolver(complaintFormSchema),
+    resolver: zodResolver(schemaFor(category)),
     defaultValues: {
       submitter_name: "",
       submitter_employee_id: "",
@@ -60,13 +61,6 @@ export function ComplaintForm({ category, onBack, onSuccess }: ComplaintFormProp
 
   const submitMutation = useMutation({
     mutationFn: async (values: ComplaintFormValues) => {
-      // Validate files
-      if (localFiles.length < 1) {
-        setFileError("At least 1 file is required / Sekurang-kurangnya 1 fail diperlukan");
-        throw new Error("files_required");
-      }
-      setFileError(null);
-
       // Upload files first
       const uploadedFiles = await uploadFiles(localFiles);
 
@@ -74,6 +68,8 @@ export function ComplaintForm({ category, onBack, onSuccess }: ComplaintFormProp
       const res = await api.post<{ success: boolean; data: ComplaintSubmitResult }>("/api/submit", {
         ...values,
         category,
+        // Only what was filled in
+        category_data: Object.fromEntries(Object.entries(values.category_data).filter(([, value]) => value?.trim())),
         submitter_email: values.submitter_email || undefined,
         submitter_phone: values.submitter_phone || undefined,
         attachment_urls: uploadedFiles,
@@ -86,9 +82,21 @@ export function ComplaintForm({ category, onBack, onSuccess }: ComplaintFormProp
     },
   });
 
-  const handleSubmit = form.handleSubmit((values) => {
-    submitMutation.mutate(values);
-  });
+  // The file is checked together with the fields, so every problem shows at once
+  const checkFiles = () => {
+    const missing = localFiles.length < 1;
+    setFileError(missing ? "At least 1 file is required / Sekurang-kurangnya 1 fail diperlukan" : null);
+    return !missing;
+  };
+  const showFirstProblem = () =>
+    setTimeout(() => document.querySelector("[data-problem]")?.scrollIntoView({ block: "center", behavior: "smooth" }));
+  const handleSubmit = form.handleSubmit(
+    (values) => (checkFiles() ? submitMutation.mutate(values) : showFirstProblem()),
+    () => {
+      checkFiles();
+      showFirstProblem();
+    }
+  );
 
   const label = CATEGORY_LABELS[category];
 
@@ -99,6 +107,7 @@ export function ComplaintForm({ category, onBack, onSuccess }: ComplaintFormProp
         <button
           type="button"
           onClick={onBack}
+          aria-label="Back / Kembali"
           className="rounded-full p-1.5 hover:bg-muted transition-colors"
         >
           <ChevronLeft className="h-5 w-5" />
@@ -117,7 +126,7 @@ export function ComplaintForm({ category, onBack, onSuccess }: ComplaintFormProp
       <form onSubmit={handleSubmit} noValidate className="space-y-8">
 
         {/* ── Section 01: Personal Information ───────────────────────── */}
-        <section className="rounded-xl border p-6 space-y-4">
+        <section className="rounded-xl border bg-white p-4 md:p-6 space-y-4">
           <h2 className="font-semibold text-base">
             Section 01 — Personal Information / Maklumat Peribadi
           </h2>
@@ -134,7 +143,7 @@ export function ComplaintForm({ category, onBack, onSuccess }: ComplaintFormProp
                 {...form.register("submitter_name")}
               />
               {form.formState.errors.submitter_name && (
-                <p className="mt-1 text-sm text-destructive">
+                <p data-problem className="mt-1 text-sm text-destructive">
                   {form.formState.errors.submitter_name.message}
                 </p>
               )}
@@ -151,7 +160,7 @@ export function ComplaintForm({ category, onBack, onSuccess }: ComplaintFormProp
                 {...form.register("submitter_employee_id")}
               />
               {form.formState.errors.submitter_employee_id && (
-                <p className="mt-1 text-sm text-destructive">
+                <p data-problem className="mt-1 text-sm text-destructive">
                   {form.formState.errors.submitter_employee_id.message}
                 </p>
               )}
@@ -159,7 +168,7 @@ export function ComplaintForm({ category, onBack, onSuccess }: ComplaintFormProp
 
             {/* Plant */}
             <div>
-              <Label>
+              <Label htmlFor="plant">
                 Plant / Kilang <span className="text-destructive">*</span>
               </Label>
               <Select
@@ -167,7 +176,7 @@ export function ComplaintForm({ category, onBack, onSuccess }: ComplaintFormProp
                   form.setValue("plant", v as "P1" | "P2" | "BK", { shouldValidate: true })
                 }
               >
-                <SelectTrigger>
+                <SelectTrigger id="plant">
                   <SelectValue placeholder="Select plant / Pilih kilang" />
                 </SelectTrigger>
                 <SelectContent>
@@ -177,7 +186,7 @@ export function ComplaintForm({ category, onBack, onSuccess }: ComplaintFormProp
                 </SelectContent>
               </Select>
               {form.formState.errors.plant && (
-                <p className="mt-1 text-sm text-destructive">
+                <p data-problem className="mt-1 text-sm text-destructive">
                   {form.formState.errors.plant.message}
                 </p>
               )}
@@ -210,7 +219,7 @@ export function ComplaintForm({ category, onBack, onSuccess }: ComplaintFormProp
                 {...form.register("submitter_email")}
               />
               {form.formState.errors.submitter_email && (
-                <p className="mt-1 text-sm text-destructive">
+                <p data-problem className="mt-1 text-sm text-destructive">
                   {form.formState.errors.submitter_email.message}
                 </p>
               )}
@@ -220,7 +229,7 @@ export function ComplaintForm({ category, onBack, onSuccess }: ComplaintFormProp
 
         {/* ── Section 02: Category-specific fields (hidden for ESD) ───── */}
         {category !== "ESD" && (
-          <section className="rounded-xl border p-6 space-y-4">
+          <section className="rounded-xl border bg-white p-4 md:p-6 space-y-4">
             <h2 className="font-semibold text-base">
               Section 02 — {label.en} Details / Butiran {label.ms}
             </h2>
@@ -231,9 +240,9 @@ export function ComplaintForm({ category, onBack, onSuccess }: ComplaintFormProp
         )}
 
         {/* ── Section 03: Description ──────────────────────────────────── */}
-        <section className="rounded-xl border p-6 space-y-3">
+        <section className="rounded-xl border bg-white p-4 md:p-6 space-y-3">
           <h2 className="font-semibold text-base">
-            Section 03 — Complaint Details / Butiran Aduan
+            Section {category === "ESD" ? "02" : "03"} — Complaint Details / Butiran Aduan
           </h2>
           <div>
             <Label htmlFor="description">
@@ -248,7 +257,7 @@ export function ComplaintForm({ category, onBack, onSuccess }: ComplaintFormProp
             />
             <div className="mt-1 flex justify-between">
               {form.formState.errors.description ? (
-                <p className="text-sm text-destructive">
+                <p data-problem className="text-sm text-destructive">
                   {form.formState.errors.description.message}
                 </p>
               ) : (
@@ -266,9 +275,9 @@ export function ComplaintForm({ category, onBack, onSuccess }: ComplaintFormProp
         </section>
 
         {/* ── Section 04: Supporting Evidence ─────────────────────────── */}
-        <section className="rounded-xl border p-6 space-y-3">
+        <section className="rounded-xl border bg-white p-4 md:p-6 space-y-3">
           <h2 className="font-semibold text-base">
-            Section 04 — Supporting Evidence / Bukti Sokongan
+            Section {category === "ESD" ? "03" : "04"} — Supporting Evidence / Bukti Sokongan
           </h2>
           <p className="text-xs text-muted-foreground">
             Upload photos or videos of the issue. At least 1 file required.
@@ -279,13 +288,13 @@ export function ComplaintForm({ category, onBack, onSuccess }: ComplaintFormProp
         </section>
 
         {/* Submit error */}
-        {submitMutation.isError &&
-          submitMutation.error instanceof Error &&
-          submitMutation.error.message !== "files_required" && (
-            <p className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">
-              Submission failed. Please try again. / Penghantaran gagal. Sila cuba lagi.
-            </p>
-          )}
+        {submitMutation.isError && (
+          <p role="alert" className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            {errorText(submitMutation.error, "Submission failed. Please try again.")}
+            <br />
+            Your answers are still here / Jawapan anda masih ada di sini.
+          </p>
+        )}
 
         {/* Submit button */}
         <Button
@@ -297,7 +306,7 @@ export function ComplaintForm({ category, onBack, onSuccess }: ComplaintFormProp
           {submitMutation.isPending ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              Submitting... / Menghantar...
+              {localFiles.some((f) => f.file.type.startsWith("video/")) ? "Uploading the video... / Memuat naik video..." : "Submitting... / Menghantar..."}
             </>
           ) : (
             "Submit Complaint / Hantar Aduan"
