@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from typing import Any
+import re
 import uuid
 import jwt
 import bcrypt
@@ -35,6 +36,12 @@ def validate_password(password: str) -> None:
     has_special = any(not c.isalnum() for c in password)
     if not (has_digit or has_special):
         raise ValueError("Password must contain at least one number or special character")
+
+
+def normal_phone(phone: str) -> str:
+    """012-345 6789 and +60 12 345 6789 are the same number, saved as +60123456789"""
+    digits = re.sub(r"[^0-9+]", "", phone)
+    return "+6" + digits if digits.startswith("0") else digits
 
 
 def _create_token(data: dict[str, Any], expires_delta: timedelta) -> str:

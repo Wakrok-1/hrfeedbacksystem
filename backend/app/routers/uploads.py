@@ -1,12 +1,13 @@
 from fastapi import APIRouter, UploadFile, File, Depends
 from app.services.storage_service import upload_files
-from app.middleware.dependencies import get_current_user, require_vendor
+from app.middleware.dependencies import require_vendor
+from app.middleware.security import rate_limit_public
 from app.models.user import User
 
 router = APIRouter(prefix="/api/upload", tags=["uploads"])
 
 
-@router.post("/complaint")
+@router.post("/complaint", dependencies=[Depends(rate_limit_public)])
 async def upload_complaint_files(
     files: list[UploadFile] = File(...),
 ):

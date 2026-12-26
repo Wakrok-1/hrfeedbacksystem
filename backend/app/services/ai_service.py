@@ -12,6 +12,10 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
+# GPT-OSS thinks before it answers, and the thinking counts in max_tokens. With
+# only 20 or 50 tokens it never reaches the answer, so each limit leaves 1000 for that.
+_SHORT_THINKING = {"reasoning_effort": "low"}
+
 _groq_client: AsyncGroq | None = None
 _claude_client: anthropic.AsyncAnthropic | None = None
 
@@ -51,7 +55,8 @@ Respond ONLY with valid JSON, no explanation."""
             model="openai/gpt-oss-120b",
             messages=[{"role": "user", "content": prompt}],
             temperature=0.1,
-            max_tokens=100,
+            max_tokens=1100,
+            extra_body=_SHORT_THINKING,
             response_format={"type": "json_object"},
         )
         return json.loads(resp.choices[0].message.content)
@@ -78,7 +83,8 @@ Respond ONLY with a JSON object: {{"priority": "urgent"}} or {{"priority": "norm
             model="openai/gpt-oss-120b",
             messages=[{"role": "user", "content": prompt}],
             temperature=0.1,
-            max_tokens=20,
+            max_tokens=1020,
+            extra_body=_SHORT_THINKING,
             response_format={"type": "json_object"},
         )
         data = json.loads(resp.choices[0].message.content)
@@ -102,7 +108,8 @@ Respond ONLY with valid JSON."""
             model="openai/gpt-oss-120b",
             messages=[{"role": "user", "content": prompt}],
             temperature=0.1,
-            max_tokens=50,
+            max_tokens=1050,
+            extra_body=_SHORT_THINKING,
             response_format={"type": "json_object"},
         )
         return json.loads(resp.choices[0].message.content)
@@ -132,7 +139,8 @@ Respond ONLY with valid JSON."""
             model="openai/gpt-oss-120b",
             messages=[{"role": "user", "content": prompt}],
             temperature=0.1,
-            max_tokens=600,
+            max_tokens=1600,
+            extra_body=_SHORT_THINKING,
             response_format={"type": "json_object"},
         )
         return json.loads(resp.choices[0].message.content)
@@ -170,7 +178,8 @@ Respond ONLY with valid JSON."""
             model="openai/gpt-oss-120b",
             messages=[{"role": "user", "content": prompt}],
             temperature=0.2,
-            max_tokens=300,
+            max_tokens=1300,
+            extra_body=_SHORT_THINKING,
             response_format={"type": "json_object"},
         )
         return json.loads(resp.choices[0].message.content)
@@ -218,7 +227,8 @@ Rules:
             model="openai/gpt-oss-120b",
             messages=[{"role": "user", "content": prompt}],
             temperature=0.4,
-            max_tokens=400,
+            max_tokens=1400,
+            extra_body=_SHORT_THINKING,
         )
         return resp.choices[0].message.content.strip()
     except Exception as e:
@@ -288,7 +298,7 @@ Return JSON:
 
 async def vendor_ai_assist(description: str, category: str, ai_classification: str = "") -> dict:
     """Vendor-facing AI: detect language, translate if BM, explain complaint, give concrete vendor action.
-    Returns {detected_lang, english_description, summary, suggested_action}"""
+    Returns {detected_lang, english_description, summary, suggested_action}, or {} when it fails."""
     classification_line = f"\nIssue type: {ai_classification}" if ai_classification else ""
     prompt = f"""You are an AI assistant helping a maintenance/facilities vendor at Jabil manufacturing handle a worker complaint.
 
@@ -314,18 +324,14 @@ Return ONLY valid JSON:
             model="openai/gpt-oss-120b",
             messages=[{"role": "user", "content": prompt}],
             temperature=0.2,
-            max_tokens=400,
+            max_tokens=1400,
+            extra_body=_SHORT_THINKING,
             response_format={"type": "json_object"},
         )
         return json.loads(resp.choices[0].message.content)
     except Exception as e:
         logger.error(f"vendor_ai_assist error: {e}")
-        return {
-            "detected_lang": "unknown",
-            "english_description": description,
-            "summary": "Unable to process complaint.",
-            "suggested_action": "",
-        }
+        return {}
 
 
 async def generate_forecast(historical_data: list[dict]) -> dict:

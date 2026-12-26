@@ -14,6 +14,7 @@ Bucket layout:
     complaints/        ← employee attachments
     vendor-responses/  ← vendor attachments
 """
+import re
 import uuid
 import logging
 from pathlib import Path
@@ -45,27 +46,40 @@ EXT_MAP = {
     "application/pdf": "pdf",
 }
 
-# Magic byte signatures for content validation. None = skip check (complex/variable format).
-_MAGIC: dict[str, bytes | None] = {
+# How each kind of file starts. Videos are checked in _magic_ok.
+_MAGIC: dict[str, bytes] = {
     "image/jpeg": b"\xff\xd8\xff",
     "image/png": b"\x89PNG\r\n\x1a\n",
     "image/gif": b"GIF8",
     "image/webp": b"RIFF",
     "application/pdf": b"%PDF",
-    "video/mp4": None,
-    "video/quicktime": None,
 }
 
 
 def _magic_ok(content_type: str, data: bytes) -> bool:
+    if content_type in ("video/mp4", "video/quicktime"):
+        # Both are made of named boxes, and the name of the first one is at byte 4
+        return data[4:8] in (b"ftyp", b"moov", b"mdat", b"wide", b"free", b"skip")
+    if content_type == "image/webp" and data[8:12] != b"WEBP":
+        return False
     sig = _MAGIC.get(content_type)
-    if sig is None:
-        return True
-    return data[:len(sig)] == sig
+    return sig is not None and data[:len(sig)] == sig
 
 
 def _supabase_ready() -> bool:
     return bool(settings.SUPABASE_URL and settings.SUPABASE_SERVICE_KEY)
+
+
+def _public_prefix(folder: str) -> str:
+    if _supabase_ready():
+        return f"{settings.SUPABASE_URL}/storage/v1/object/public/{settings.SUPABASE_STORAGE_BUCKET}/{folder}/"
+    return f"http://localhost:8000/uploads/{folder}/"
+
+
+def is_own_file(url: str, folder: str) -> bool:
+    """True for a link that upload_files gave out for this folder"""
+    prefix = _public_prefix(folder)
+    return url.startswith(prefix) and re.fullmatch(r"[0-9a-f-]{36}\.[a-z0-9]+", url[len(prefix):]) is not None
 
 
 # ── Core upload ───────────────────────────────────────────────────────────────
@@ -92,7 +106,7 @@ async def upload_file(file_bytes: bytes, original_filename: str, content_type: s
                     },
                 )
                 r.raise_for_status()
-            return f"{settings.SUPABASE_URL}/storage/v1/object/public/{bucket}/{key}"
+            return _public_prefix(folder) + key.split("/")[-1]
         except httpx.HTTPStatusError as e:
             logger.error(f"Supabase upload failed for {key}: {e.response.status_code} {e.response.text}")
             raise HTTPException(status_code=500, detail="File upload failed")
@@ -105,7 +119,7 @@ async def upload_file(file_bytes: bytes, original_filename: str, content_type: s
     dest.mkdir(parents=True, exist_ok=True)
     filename = f"{uuid.uuid4()}.{ext}"
     (dest / filename).write_bytes(file_bytes)
-    return f"http://localhost:8000/uploads/{folder}/{filename}"
+    return _public_prefix(folder) + filename
 
 
 async def delete_file(file_url: str) -> None:
@@ -156,6 +170,12 @@ async def upload_files(files: list[UploadFile], folder: str) -> list[dict]:
                 detail=f"File type not allowed. Use JPG, PNG, GIF, WebP, MP4, MOV, or PDF.",
             )
 
+        # Before reading, so a huge file never fills the memory
+        if file.size and file.size > MAX_FILE_MB * 1024 * 1024:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"{file.filename} exceeds {MAX_FILE_MB}MB limit",
+            )
         contents = await file.read()
 
         # Validate actual file content against the declared MIME type

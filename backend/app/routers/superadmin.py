@@ -2,9 +2,10 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_
 from sqlalchemy.orm import selectinload
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 from datetime import datetime
 
+from app.clock import utcnow
 from app.database import get_db
 from app.middleware.dependencies import require_superadmin
 from app.models.user import User, UserRole
@@ -52,7 +53,8 @@ class ApproveIn(BaseModel):
 
 
 class RejectIn(BaseModel):
-    notes: str
+    model_config = ConfigDict(str_strip_whitespace=True)
+    notes: str = Field(min_length=1, max_length=5000)
 
 
 class ComplaintListItem(BaseModel):
@@ -137,12 +139,12 @@ async def approve_complaint(
         )
         db.add(approval)
     approval.superadmin_id = current_user.id
-    approval.superadmin_approved_at = datetime.utcnow()
+    approval.superadmin_approved_at = utcnow()
     approval.superadmin_decision = "approved"
     approval.status = ApprovalStatus.approved
 
     complaint.status = ComplaintStatus.resolved
-    complaint.closed_at = datetime.utcnow()
+    complaint.closed_at = utcnow()
 
     audit = AuditLog(
         complaint_id=complaint.id,
@@ -183,7 +185,7 @@ async def reject_complaint(
         approval = Approval(complaint_id=complaint.id)
         db.add(approval)
     approval.superadmin_id = current_user.id
-    approval.superadmin_approved_at = datetime.utcnow()
+    approval.superadmin_approved_at = utcnow()
     approval.superadmin_decision = "rejected"
     approval.status = ApprovalStatus.rejected
 
@@ -224,14 +226,8 @@ async def list_all_complaints(
     if plant:
         base = base.where(Complaint.plant == plant)
     if search:
-        term = f"%{search}%"
-        base = base.where(
-            or_(
-                Complaint.reference_id.ilike(term),
-                Complaint.submitter_name.ilike(term),
-                Complaint.submitter_employee_id.ilike(term),
-            )
-        )
+        columns = (Complaint.reference_id, Complaint.submitter_name, Complaint.submitter_employee_id)
+        base = base.where(or_(*(column.icontains(search.strip(), autoescape=True) for column in columns)))
 
     total_result = await db.execute(select(func.count()).select_from(base.subquery()))
     total = total_result.scalar_one()

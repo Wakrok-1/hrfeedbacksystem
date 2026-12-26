@@ -1,6 +1,6 @@
 """
 Seed additional vendor_pending complaints for canteen and transport vendors.
-Safe to run multiple times — skips existing reference IDs.
+Adds a new set every time it runs, so run it once.
 
 Usage: python seed_vendor_complaints.py
 """
@@ -8,9 +8,10 @@ import asyncio
 import uuid
 from datetime import datetime, timedelta, timezone
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
-from sqlalchemy import select, func
+from sqlalchemy import select
 
 from app.config import settings
+from app.routers.complaints import _generate_reference_id
 from app.models.user import User, UserRole
 from app.models.complaint import Complaint, ComplaintStatus, ComplaintCategory, ComplaintPriority
 
@@ -22,15 +23,6 @@ UTC = timezone.utc
 
 def ago(**kwargs) -> datetime:
     return datetime.now(UTC) - timedelta(**kwargs)
-
-
-async def next_ref(db, category: ComplaintCategory, offset: int = 0) -> str:
-    prefix = {"Canteen": "CN", "Transportation": "TR", "ESD": "ES", "Locker": "LK"}[category.value]
-    result = await db.execute(
-        select(func.count(Complaint.id)).where(Complaint.category == category)
-    )
-    count = result.scalar_one()
-    return f"{prefix}-{str(count + 1 + offset).zfill(3)}"
 
 
 NEW_COMPLAINTS = [
@@ -124,28 +116,10 @@ async def seed():
             print("ERROR: Vendors not found. Run seed_demo.py first.")
             return
 
-        # Get existing reference IDs to skip duplicates
-        existing_refs = {r[0] for r in (await db.execute(select(Complaint.reference_id))).all()}
-
-        # Count per category upfront for reference ID generation
-        cat_counts: dict[ComplaintCategory, int] = {}
-        for cat in ComplaintCategory:
-            count = (await db.execute(
-                select(func.count(Complaint.id)).where(Complaint.category == cat)
-            )).scalar_one()
-            cat_counts[cat] = count
-
         added = 0
         for data in NEW_COMPLAINTS:
             cat = data["category"]
-            cat_counts[cat] += 1
-            prefix = {"Canteen": "CN", "Transportation": "TR", "ESD": "ES", "Locker": "LK"}[cat.value]
-            ref_id = f"{prefix}-{str(cat_counts[cat]).zfill(3)}"
-
-            if ref_id in existing_refs:
-                print(f"  Skipping {ref_id} (already exists)")
-                continue
-
+            ref_id = await _generate_reference_id(db, cat)
             vendor = canteen_vendor if cat == ComplaintCategory.canteen else transport_vendor
 
             complaint = Complaint(
@@ -166,7 +140,6 @@ async def seed():
             complaint.created_at = data["created_at"]
             complaint.updated_at = data["created_at"]
 
-            existing_refs.add(ref_id)
             added += 1
             print(f"  Added {ref_id} ({cat.value}, {data['priority'].value}, {data['plant']})")
 

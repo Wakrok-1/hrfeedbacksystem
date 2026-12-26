@@ -8,18 +8,22 @@ import uuid
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from typing import Optional
+import logging
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
-from sqlalchemy import and_, func, select
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.clock import PLANT_ZONE, at_plant
 from app.config import settings
 from app.database import get_db
-from app.middleware.dependencies import require_admin
-from app.models.complaint import Complaint, ComplaintCategory, ComplaintStatus
+from app.middleware.dependencies import require_admin, require_superadmin
+from app.models.complaint import Complaint
 from app.models.tracking import AuditLog
 from app.models.user import Department, User, UserRole
 from app.models.vendor import VendorResponse
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
@@ -43,6 +47,13 @@ async def _get_cached(key: str, generator_fn, ttl: int = 3600):
 
 # ── Helpers ─────────────────────────────────────────────────────────────────
 
+def _day(value: str) -> datetime:
+    try:
+        return datetime.fromisoformat(value).replace(tzinfo=PLANT_ZONE)
+    except ValueError:
+        raise HTTPException(400, "Dates look like 2026-12-26")
+
+
 def _resolve_range(
     range_: str,
     start_date: Optional[str] = None,
@@ -52,7 +63,7 @@ def _resolve_range(
     if range_ == "live":
         return now - timedelta(hours=24), now
     if range_ == "today":
-        return now.replace(hour=0, minute=0, second=0, microsecond=0), now
+        return at_plant(now).replace(hour=0, minute=0, second=0, microsecond=0), now
     if range_ == "7d":
         return now - timedelta(days=7), now
     if range_ == "30d":
@@ -61,17 +72,22 @@ def _resolve_range(
         if not start_date or not end_date:
             raise HTTPException(400, "start_date and end_date required for custom range")
         return (
-            datetime.fromisoformat(start_date).replace(tzinfo=timezone.utc),
-            datetime.fromisoformat(end_date).replace(tzinfo=timezone.utc),
+            _day(start_date),
+            _day(end_date) + timedelta(days=1),  # the last day counts too
         )
     return now - timedelta(days=7), now
 
 
 def _pf(user: User) -> list:
-    """Plant filter — superadmin sees all."""
+    """What this admin may see: their plant, and their category if they have one. Superadmin sees all."""
     if user.role == UserRole.superadmin:
         return []
-    return [Complaint.plant == user.plant]
+    return [Complaint.plant == user.plant, *([Complaint.category == user.category] if user.category else [])]
+
+
+def _scope(user: User) -> str:
+    """Names what _pf lets through, so a saved AI answer never reaches somebody who may see less"""
+    return "all" if user.role == UserRole.superadmin else f"{user.plant}_{user.category or 'all'}"
 
 
 def _tz(dt: datetime) -> datetime:
@@ -321,7 +337,7 @@ async def analytics_trends(
     )).fetchall()
 
     def _bucket(dt: datetime) -> str:
-        dt = _tz(dt)
+        dt = at_plant(dt)
         if granularity == "week":
             monday = dt - timedelta(days=dt.weekday())
             return monday.strftime("%Y-%m-%d")
@@ -464,7 +480,7 @@ async def analytics_shift_heatmap(
 
     grid: dict[tuple, dict] = {}
     for created, cat in rows:
-        dt    = _tz(created)
+        dt    = at_plant(created)
         day   = _DAYS[dt.weekday()]
         shift = _hour_to_shift(dt.hour)
         key   = (day, shift)
@@ -677,14 +693,22 @@ async def analytics_sentiment(
 
 @router.get("/anomalies")
 async def get_anomalies(current_user: User = Depends(require_admin)):
+    # They are worked out over all plants together, so only a superadmin may read them
+    if current_user.role != UserRole.superadmin:
+        return {"success": True, "data": []}
     active = [a for a in _anomalies if a["id"] not in _dismissed_ids]
     return {"success": True, "data": active}
 
 
 @router.post("/anomalies/{anomaly_id}/dismiss")
-async def dismiss_anomaly(anomaly_id: str, current_user: User = Depends(require_admin)):
+async def dismiss_anomaly(anomaly_id: str, current_user: User = Depends(require_superadmin)):
     _dismissed_ids.add(anomaly_id)
     return {"success": True}
+
+
+def _anomaly_id(*about: str) -> str:
+    """The same finding keeps its id, so a dismissed one does not come back half an hour later"""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, "/".join(about)))
 
 
 async def refresh_anomalies_job(db: AsyncSession):
@@ -717,7 +741,7 @@ async def refresh_anomalies_job(db: AsyncSession):
         if prev > 0 and cur > prev * 1.3:
             pct = round((cur - prev) / prev * 100)
             new_anomalies.append({
-                "id": str(uuid.uuid4()),
+                "id": _anomaly_id("volume_spike", cat, str(now.isocalendar()[:2])),
                 "type": "volume_spike",
                 "category": cat,
                 "message": f"{cat}: complaint volume up {pct}% vs previous week ({prev} → {cur})",
@@ -726,7 +750,7 @@ async def refresh_anomalies_job(db: AsyncSession):
             })
         elif prev == 0 and cur >= 5:
             new_anomalies.append({
-                "id": str(uuid.uuid4()),
+                "id": _anomaly_id("volume_spike", cat, str(now.isocalendar()[:2])),
                 "type": "volume_spike",
                 "category": cat,
                 "message": f"{cat}: {cur} new complaints this week (no previous baseline)",
@@ -749,7 +773,7 @@ async def refresh_anomalies_job(db: AsyncSession):
 
     for vendor_name, count in vendor_breach:
         new_anomalies.append({
-            "id": str(uuid.uuid4()),
+            "id": _anomaly_id("vendor_overdue", vendor_name, str(count)),
             "type": "vendor_overdue",
             "category": "Vendor",
             "message": f"{vendor_name} has {count} overdue cases past 48h SLA",
@@ -769,7 +793,7 @@ async def refresh_anomalies_job(db: AsyncSession):
     old_count = old_q.scalar() or 0
     if old_count > 0:
         new_anomalies.append({
-            "id": str(uuid.uuid4()),
+            "id": _anomaly_id("backlog_age", str(old_count)),
             "type": "backlog_age",
             "category": "Backlog",
             "message": f"{old_count} complaint(s) open for more than 14 days — review required",
@@ -801,7 +825,7 @@ async def analytics_root_cause(
         .limit(80)
     )).fetchall()
 
-    cache_key = f"root_cause_{current_user.plant}_{range}"
+    cache_key = f"root_cause_{_scope(current_user)}_{range}"
 
     async def generate():
         from app.services.ai_service import get_groq
@@ -836,7 +860,8 @@ Rules:
             model="openai/gpt-oss-120b",
             messages=[{"role": "user", "content": prompt}],
             temperature=0.2,
-            max_tokens=800,
+            max_tokens=2500,
+            extra_body={"reasoning_effort": "low"},
         )
         import json, re
         content = resp.choices[0].message.content.strip()
@@ -845,7 +870,11 @@ Rules:
             return []
         return json.loads(match.group())
 
-    result = await _get_cached(cache_key, generate, ttl=3600)
+    try:
+        result = await _get_cached(cache_key, generate, ttl=3600)
+    except Exception:
+        logger.exception("AI analysis failed")
+        raise HTTPException(502, "The AI did not answer. Try again in a minute.")
     return {"success": True, "data": result}
 
 
@@ -889,7 +918,7 @@ async def analytics_ai_insights(
         res_rate = round(r / t * 100) if t else 0
         summary_lines.append(f"{cat}: {t} complaints, {res_rate}% resolved, sentiment {avg_s}")
 
-    cache_key = f"ai_insights_{current_user.plant}_{range}"
+    cache_key = f"ai_insights_{_scope(current_user)}_{range}"
 
     async def generate():
         from app.services.ai_service import get_groq
@@ -932,7 +961,8 @@ Rules:
             model="openai/gpt-oss-120b",
             messages=[{"role": "user", "content": prompt}],
             temperature=0.2,
-            max_tokens=1000,
+            max_tokens=2500,
+            extra_body={"reasoning_effort": "low"},
         )
         import json, re
         content = resp.choices[0].message.content.strip()
@@ -941,5 +971,9 @@ Rules:
             return {"category_matrix": [], "smart_insights": [], "predictive_forecast": None}
         return json.loads(match.group())
 
-    result = await _get_cached(cache_key, generate, ttl=3600)
+    try:
+        result = await _get_cached(cache_key, generate, ttl=3600)
+    except Exception:
+        logger.exception("AI analysis failed")
+        raise HTTPException(502, "The AI did not answer. Try again in a minute.")
     return {"success": True, "data": result}

@@ -2,7 +2,7 @@ import asyncio
 import uuid
 from fastapi import APIRouter, Depends, BackgroundTasks, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+from sqlalchemy import Integer, cast, func, select
 
 from app.database import get_db
 from app.models.complaint import Complaint, Attachment, ComplaintCategory, ComplaintStatus, ComplaintPriority
@@ -11,6 +11,7 @@ from app.models.tracking import AuditLog
 from app.schemas.complaint import ComplaintSubmit, ComplaintSubmitResponse
 from app.services import ai_service, email_service, notification_service
 from app.config import settings
+from app.middleware.security import rate_limit_public
 
 router = APIRouter(prefix="/api", tags=["complaints"])
 
@@ -24,13 +25,14 @@ _CATEGORY_PREFIX = {
 
 
 async def _generate_reference_id(db: AsyncSession, category: ComplaintCategory) -> str:
-    """Generate sequential reference ID: CN-001, CN-002, etc."""
+    """The next number of this category: CN-001, CN-002, etc."""
     prefix = _CATEGORY_PREFIX[category]
-    result = await db.execute(
-        select(func.count(Complaint.id)).where(Complaint.category == category)
-    )
-    count = result.scalar_one()
-    return f"{prefix}-{str(count + 1).zfill(3)}"
+    # One at a time per category, until the commit. Otherwise two people get the same number.
+    await db.execute(select(func.pg_advisory_xact_lock(func.hashtext(f"reference-{prefix}"))))
+    # After the highest number in use, not the number of cases: those differ once a case is deleted
+    number = cast(func.substring(Complaint.reference_id, f"^{prefix}-([0-9]+)$"), Integer)
+    highest = (await db.execute(select(func.max(number)))).scalar_one() or 0
+    return f"{prefix}-{str(highest + 1).zfill(3)}"
 
 
 async def _run_ai_classification(complaint_id: int, description: str, category: str, category_data: dict) -> None:
@@ -63,7 +65,7 @@ async def _run_ai_classification(complaint_id: int, description: str, category: 
             logging.getLogger(__name__).error(f"AI background task failed for complaint {complaint_id}: {e}")
 
 
-@router.post("/submit", status_code=status.HTTP_201_CREATED)
+@router.post("/submit", status_code=status.HTTP_201_CREATED, dependencies=[Depends(rate_limit_public)])
 async def submit_complaint(
     body: ComplaintSubmit,
     background_tasks: BackgroundTasks,
@@ -113,10 +115,10 @@ async def submit_complaint(
     for att in (body.attachment_urls or []):
         attachment = Attachment(
             complaint_id=complaint.id,
-            file_name=att["file_name"],
-            file_url=att["file_url"],
-            file_type=att["file_type"],
-            file_size_mb=att["file_size_mb"],
+            file_name=att.file_name,
+            file_url=att.file_url,
+            file_type=att.file_type,
+            file_size_mb=att.file_size_mb,
             uploaded_by_role="public",
         )
         db.add(attachment)

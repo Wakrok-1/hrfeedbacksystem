@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Response, Cookie, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 from jwt.exceptions import PyJWTError
 from datetime import datetime, timedelta, timezone
 
@@ -14,6 +14,7 @@ from app.services.auth_service import (
     create_access_token,
     create_refresh_token,
     decode_token,
+    normal_phone,
 )
 from app.middleware.security import rate_limit_login
 from app.config import settings
@@ -64,10 +65,10 @@ async def login(
 ):
     # Vendors log in with phone; admins/superadmins log in with email
     if body.role == "vendor":
-        result = await db.execute(select(User).where(User.phone == body.identifier))
+        result = await db.execute(select(User).where(User.phone == normal_phone(body.identifier)))
         error_detail = "Invalid phone number or password"
     else:
-        result = await db.execute(select(User).where(User.email == body.identifier))
+        result = await db.execute(select(User).where(func.lower(User.email) == body.identifier.strip().lower()))
         error_detail = "Invalid email or password"
 
     user = result.scalar_one_or_none()
@@ -175,22 +176,26 @@ async def refresh(
 async def logout(
     response: Response,
     access_token: str | None = Cookie(default=None),
+    refresh_token: str | None = Cookie(default=None),
+    vendor_device_token: str | None = Cookie(default=None),
     db: AsyncSession = Depends(get_db),
 ):
-    # Increment token_version to invalidate all previously issued tokens
-    if access_token:
+    # Increment token_version to invalidate all previously issued tokens.
+    # The access token is gone after 30 minutes, then the refresh token says who this is.
+    for token in (access_token, refresh_token):
         try:
-            payload = decode_token(access_token)
-            user_id = int(payload["sub"])
-            result = await db.execute(select(User).where(User.id == user_id))
-            user = result.scalar_one_or_none()
-            if user:
-                user.token_version += 1
-                await db.commit()
-        except Exception:
-            pass  # expired or tampered token — still clear cookies
+            user_id = int(decode_token(token or "")["sub"])
+        except (PyJWTError, KeyError, ValueError):
+            continue  # expired or tampered token — still clear cookies
+        user = await db.get(User, user_id)
+        if user:
+            user.token_version += 1
+        break
+    if vendor_device_token:
+        await db.execute(delete(VendorDeviceToken).where(VendorDeviceToken.token == vendor_device_token))
+    await db.commit()
 
     secure, samesite = _cookie_flags()
-    response.delete_cookie(_ACCESS_COOKIE, httponly=True, secure=secure, samesite=samesite)
-    response.delete_cookie(_REFRESH_COOKIE, httponly=True, secure=secure, samesite=samesite)
+    for cookie in (_ACCESS_COOKIE, _REFRESH_COOKIE, "vendor_device_token"):
+        response.delete_cookie(cookie, httponly=True, secure=secure, samesite=samesite)
     return {"success": True, "data": None, "message": "Logged out"}

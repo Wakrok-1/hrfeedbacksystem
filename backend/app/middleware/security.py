@@ -27,6 +27,8 @@ class _RateLimiter:
         """Returns True if request is allowed, False if rate-limited."""
         now = time.monotonic()
         async with self._lock:
+            if len(self._buckets) > 10_000:  # forget addresses that went quiet
+                self._buckets = defaultdict(deque, {k: q for k, q in self._buckets.items() if q and q[-1] > now - self._window})
             dq = self._buckets[key]
             cutoff = now - self._window
             while dq and dq[0] < cutoff:
@@ -39,25 +41,29 @@ class _RateLimiter:
 
 # 10 login attempts per minute per IP
 _login_limiter = _RateLimiter(max_requests=10, window_seconds=60)
-# 300 general API requests per minute per IP
-_api_limiter = _RateLimiter(max_requests=300, window_seconds=60)
+# Submitting, uploading and tracking. A whole plant can share one address, so not too low.
+_public_limiter = _RateLimiter(max_requests=30, window_seconds=60)
+
+
+def client_ip(request: Request) -> str:
+    """Behind Render every request comes from Render's own address. The real one is in a header."""
+    forwarded = request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for", "").split(",")[0]
+    return forwarded.strip() or (request.client.host if request.client else "unknown")
 
 
 async def rate_limit_login(request: Request):
-    ip = request.client.host if request.client else "unknown"
-    if not await _login_limiter.check(ip):
+    if not await _login_limiter.check(client_ip(request)):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many login attempts. Please wait before trying again.",
         )
 
 
-async def rate_limit_api(request: Request):
-    ip = request.client.host if request.client else "unknown"
-    if not await _api_limiter.check(ip):
+async def rate_limit_public(request: Request):
+    if not await _public_limiter.check(f"{request.url.path.split('/')[2]}:{client_ip(request)}"):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Rate limit exceeded. Please slow down.",
+            detail="Too many requests. Please wait a minute and try again.",
         )
 
 

@@ -2,9 +2,10 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, extract
 from sqlalchemy.orm import selectinload
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from datetime import datetime, timezone
 
+from app.clock import utcnow
 from app.config import settings
 from app.database import get_db
 from app.middleware.dependencies import require_vendor
@@ -13,6 +14,7 @@ from app.models.complaint import Complaint, ComplaintStatus, ComplaintCategory, 
 from app.models.tracking import AuditLog, VendorDeviceToken
 from app.schemas.complaint import ComplaintOut
 from app.services import ai_service
+from app.services.storage_service import MAX_FILES, is_own_file
 
 router = APIRouter(prefix="/api/vendor", tags=["vendor"])
 
@@ -26,7 +28,6 @@ class VendorComplaintListItem(BaseModel):
     status: ComplaintStatus
     priority: ComplaintPriority
     plant: str
-    submitter_name: str
     description: str
     created_at: datetime
     updated_at: datetime
@@ -35,15 +36,19 @@ class VendorComplaintListItem(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class VendorComplaintDetail(ComplaintOut):
-    assigned_vendor_id: int | None
-    audit_logs: list[dict] = []
-
-
 class ResponseIn(BaseModel):
-    content: str
-    action_taken: str | None = None
-    attachment_urls: list[str] = []
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    content: str = Field(min_length=1, max_length=5000)
+    action_taken: str | None = Field(default=None, max_length=2000)
+    attachment_urls: list[str] = Field(default=[], max_length=MAX_FILES)
+
+    @field_validator("attachment_urls")
+    @classmethod
+    def ours(cls, v: list[str]) -> list[str]:
+        if not all(is_own_file(url, "vendor-responses") for url in v):
+            raise ValueError("Unknown file")
+        return v
 
 
 class VendorStatsResponse(BaseModel):
@@ -78,7 +83,7 @@ async def get_stats(
 
     total = (await db.execute(select(func.count()).select_from(base.subquery()))).scalar_one()
     pending = (await db.execute(select(func.count()).select_from(
-        base.where(Complaint.status == ComplaintStatus.new).subquery()
+        base.where(Complaint.status.in_([ComplaintStatus.new, ComplaintStatus.vendor_pending])).subquery()
     ))).scalar_one()
     in_progress = (await db.execute(select(func.count()).select_from(
         base.where(Complaint.status == ComplaintStatus.in_progress).subquery()
@@ -189,7 +194,11 @@ async def get_complaint(
     db: AsyncSession = Depends(get_db),
 ):
     complaint = await _get_assigned_or_404(id, current_user, db)
-    data = ComplaintOut.model_validate(complaint).model_dump()
+    # A vendor fixes the problem and does not need to know who complained.
+    # The tracking link would show that person's page.
+    data = ComplaintOut.model_validate(complaint).model_dump(
+        exclude={"submitter_name", "submitter_employee_id", "submitter_email", "submitter_phone", "tracking_token"}
+    )
     data["assigned_vendor_id"] = complaint.assigned_vendor_id
     data["audit_logs"] = [
         {
@@ -199,6 +208,7 @@ async def get_complaint(
             "created_at": log.created_at.isoformat(),
         }
         for log in complaint.audit_logs
+        if log.action == "vendor_response" and log.user_id == current_user.id
     ]
     return {"success": True, "data": data}
 
@@ -226,8 +236,8 @@ async def submit_response(
     )
     db.add(audit)
 
-    # Move status to in_progress if still pending
-    if complaint.status == ComplaintStatus.new:
+    # The vendor answered, so it is HR's turn again
+    if complaint.status in (ComplaintStatus.new, ComplaintStatus.vendor_pending):
         complaint.status = ComplaintStatus.in_progress
 
     await db.commit()
@@ -251,6 +261,8 @@ async def ai_assist(
         category=complaint.category.value,
         ai_classification=complaint.ai_classification or "",
     )
+    if not result:
+        raise HTTPException(status_code=502, detail="The AI did not answer. Try again in a minute.")
     return {"success": True, "data": result}
 
 
@@ -277,11 +289,14 @@ async def case_preview(
 
     if not device:
         raise HTTPException(status_code=401, detail="Invalid device token")
-    if device.expires_at < datetime.utcnow():
+    if device.expires_at < utcnow():
         raise HTTPException(status_code=401, detail="Device token expired — please log in again")
+    vendor = await db.get(User, device.vendor_id)
+    if not vendor or not vendor.is_active:
+        raise HTTPException(status_code=401, detail="Device token no longer valid")
 
     # Update last_used_at
-    device.last_used_at = datetime.utcnow()
+    device.last_used_at = utcnow()
 
     # Fetch the complaint — must be assigned to this vendor
     result = await db.execute(
@@ -318,7 +333,7 @@ async def case_preview(
                     "created_at": log.created_at.isoformat(),
                 }
                 for log in complaint.audit_logs
-                if log.action == "vendor_response"
+                if log.action == "vendor_response" and log.user_id == device.vendor_id
             ],
         },
     }

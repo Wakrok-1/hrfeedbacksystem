@@ -693,6 +693,12 @@ COMPLAINTS_DATA = [
 ]
 
 
+# Every category counts with its own letters, as in app/routers/complaints.py
+_PREFIX = {"Canteen": "CN", "Locker": "LK", "ESD": "ES", "Transportation": "TR"}
+for _row in COMPLAINTS_DATA:
+    _row["reference_id"] = _PREFIX[_row["category"].value] + _row["reference_id"][2:]
+
+
 async def seed():
     async with Session() as db:
 

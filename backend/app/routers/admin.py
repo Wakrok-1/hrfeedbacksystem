@@ -1,13 +1,15 @@
 import csv
 import io
+import re
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
-from app.services.auth_service import hash_password, validate_password
+from app.clock import at_plant, utcnow
+from app.services.auth_service import hash_password, normal_phone, validate_password
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_
 from sqlalchemy.orm import selectinload
-from pydantic import BaseModel
-from typing import Any
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from typing import Any, Literal
 from datetime import datetime
 
 from app.config import settings
@@ -54,7 +56,8 @@ class ComplaintListResponse(BaseModel):
 
 
 class NoteIn(BaseModel):
-    content: str
+    model_config = ConfigDict(str_strip_whitespace=True)
+    content: str = Field(min_length=1, max_length=5000)
 
 
 class StatusIn(BaseModel):
@@ -80,6 +83,7 @@ class AuditLogOut(BaseModel):
 
 class ComplaintDetailOut(ComplaintOut):
     assigned_admin_id: int | None
+    assigned_vendor_id: int | None
     audit_logs: list[AuditLogOut] = []
 
 
@@ -93,6 +97,19 @@ def _scoped_query(current_user: User):
         if current_user.category:
             q = q.where(Complaint.category == current_user.category)
     return q
+
+
+def _matches(search: str):
+    """autoescape: a % that somebody types is just a %"""
+    columns = (Complaint.reference_id, Complaint.submitter_name, Complaint.submitter_employee_id, Complaint.description)
+    return or_(*(column.icontains(search.strip(), autoescape=True) for column in columns))
+
+
+def _csv_safe(value: str) -> str:
+    """Excel runs a cell that starts like a formula. A phone number may start with a plus."""
+    if value[:1] in ("=", "+", "-", "@", "\t", "\r") and not re.fullmatch(r"\+?[0-9 -]+", value):
+        return "'" + value
+    return value
 
 
 async def _get_complaint_or_404(id: int, current_user: User, db: AsyncSession) -> Complaint:
@@ -142,15 +159,7 @@ async def list_complaints(
     if plant and current_user.role == UserRole.superadmin:
         base = base.where(Complaint.plant == plant)
     if search:
-        term = f"%{search}%"
-        base = base.where(
-            or_(
-                Complaint.reference_id.ilike(term),
-                Complaint.submitter_name.ilike(term),
-                Complaint.submitter_employee_id.ilike(term),
-                Complaint.description.ilike(term),
-            )
-        )
+        base = base.where(_matches(search))
 
     # Stats (unfiltered by status/search, scoped by plant)
     stats_base = select(Complaint)
@@ -267,7 +276,7 @@ async def send_reply_to_user(
     reply = Reply(
         complaint_id=complaint.id,
         content=body.content.strip(),
-        sent_at=datetime.utcnow(),
+        sent_at=utcnow(),
         sent_by_admin_id=current_user.id,
     )
     db.add(reply)
@@ -320,15 +329,7 @@ async def export_complaints(
     if plant and current_user.role == UserRole.superadmin:
         base = base.where(Complaint.plant == plant)
     if search:
-        term = f"%{search}%"
-        base = base.where(
-            or_(
-                Complaint.reference_id.ilike(term),
-                Complaint.submitter_name.ilike(term),
-                Complaint.submitter_employee_id.ilike(term),
-                Complaint.description.ilike(term),
-            )
-        )
+        base = base.where(_matches(search))
 
     result = await db.execute(base.order_by(Complaint.created_at.desc()))
     complaints = result.scalars().all()
@@ -342,7 +343,7 @@ async def export_complaints(
         "Assigned Vendor ID", "Created At", "Updated At", "Closed At",
     ])
     for c in complaints:
-        writer.writerow([
+        writer.writerow([_csv_safe(str(v)) for v in (
             c.reference_id,
             c.category.value,
             c.status.value,
@@ -356,15 +357,16 @@ async def export_complaints(
             c.ai_classification or "",
             c.ai_priority or "",
             c.assigned_vendor_id or "",
-            c.created_at.strftime("%Y-%m-%d %H:%M") if c.created_at else "",
-            c.updated_at.strftime("%Y-%m-%d %H:%M") if c.updated_at else "",
-            c.closed_at.strftime("%Y-%m-%d %H:%M") if c.closed_at else "",
-        ])
+            at_plant(c.created_at).strftime("%Y-%m-%d %H:%M") if c.created_at else "",
+            at_plant(c.updated_at).strftime("%Y-%m-%d %H:%M") if c.updated_at else "",
+            at_plant(c.closed_at).strftime("%Y-%m-%d %H:%M") if c.closed_at else "",
+        )])
 
     output.seek(0)
-    filename = f"complaints_export_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}.csv"
+    filename = f"complaints_export_{utcnow().strftime('%Y%m%d_%H%M%S')}.csv"
     return StreamingResponse(
-        iter([output.getvalue()]),
+        # The mark at the start tells Excel this is UTF-8, so Malay and Chinese names stay right
+        iter(["\ufeff" + output.getvalue()]),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
@@ -393,10 +395,23 @@ async def update_status(
 ):
     complaint = await _get_complaint_or_404(id, current_user, db)
     old_status = complaint.status
-    complaint.status = body.status
+    if body.status == old_status:
+        return {"success": True, "data": {"status": old_status}, "message": "No change"}
 
-    if body.status in (ComplaintStatus.resolved, ComplaintStatus.closed):
-        complaint.closed_at = datetime.utcnow()
+    if body.status == ComplaintStatus.awaiting_approval:
+        raise HTTPException(status_code=400, detail="Use Submit for Approval for this")
+    # The second look by a superadmin is the point of the approval, so an admin cannot go around it
+    finished = (ComplaintStatus.resolved, ComplaintStatus.closed)
+    if body.status in finished and old_status not in finished and current_user.role != UserRole.superadmin:
+        raise HTTPException(status_code=403, detail="Submit the case for approval. A superadmin resolves it.")
+
+    complaint.status = body.status
+    if body.status in finished:
+        complaint.closed_at = complaint.closed_at or utcnow()
+    else:
+        complaint.closed_at = None
+    if old_status == ComplaintStatus.awaiting_approval and complaint.approval:
+        complaint.approval.status = ApprovalStatus.pending_admin
 
     audit = AuditLog(
         complaint_id=complaint.id,
@@ -494,8 +509,11 @@ async def assign_vendor(
             raise HTTPException(status_code=404, detail="Vendor not found")
 
     complaint.assigned_vendor_id = body.vendor_id
-    if body.vendor_id and complaint.status == ComplaintStatus.new:
+    # Opening a case already makes it "in progress", so that counts too
+    if body.vendor_id and complaint.status in (ComplaintStatus.new, ComplaintStatus.in_progress):
         complaint.status = ComplaintStatus.vendor_pending
+    elif body.vendor_id is None and complaint.status == ComplaintStatus.vendor_pending:
+        complaint.status = ComplaintStatus.in_progress
 
     audit = AuditLog(
         complaint_id=complaint.id,
@@ -510,8 +528,8 @@ async def assign_vendor(
     # Notify vendor by email if they have one
     if vendor and vendor.email:
         from datetime import timedelta
-        deadline = (datetime.utcnow() + timedelta(days=2)).strftime("%d %b %Y")
-        case_url = f"{settings.FRONTEND_URL}/vendor"
+        deadline = at_plant(utcnow() + timedelta(days=2)).strftime("%d %b %Y")
+        case_url = f"{settings.FRONTEND_URL}/vendor/case/{complaint.id}"
         background_tasks.add_task(
             notification_service.notify_admin,
             "vendor_assigned",
@@ -540,7 +558,7 @@ async def submit_for_approval(
     """Admin submits a complaint for superadmin approval."""
     complaint = await _get_complaint_or_404(id, current_user, db)
 
-    if complaint.status not in (ComplaintStatus.in_progress, ComplaintStatus.vendor_pending, ComplaintStatus.new):
+    if complaint.status not in (ComplaintStatus.in_progress, ComplaintStatus.vendor_pending, ComplaintStatus.new, ComplaintStatus.escalated):
         raise HTTPException(status_code=400, detail="Complaint cannot be submitted for approval in its current state")
 
     # Create or update approval record
@@ -549,7 +567,7 @@ async def submit_for_approval(
         approval = Approval(complaint_id=complaint.id)
         db.add(approval)
     approval.admin_id = current_user.id
-    approval.admin_approved_at = datetime.utcnow()
+    approval.admin_approved_at = utcnow()
     approval.admin_notes = body.notes
     approval.status = ApprovalStatus.pending_superadmin
 
@@ -590,10 +608,20 @@ async def list_vendors(
 # ── User management ────────────────────────────────────────────────────────────
 
 class CreateVendorIn(BaseModel):
-    full_name: str
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    full_name: str = Field(min_length=2, max_length=150)
     phone: str
     password: str
-    plant: str
+    plant: Literal["P1", "P2", "BK"]
+
+    @field_validator("phone")
+    @classmethod
+    def real_phone(cls, v: str) -> str:
+        phone = normal_phone(v)
+        if not re.fullmatch(r"\+?[0-9]{8,15}", phone):
+            raise ValueError("Enter a phone number like 012-345 6789")
+        return phone
 
 
 class UserListItem(BaseModel):

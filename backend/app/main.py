@@ -27,13 +27,17 @@ async def lifespan(app: FastAPI):
                 from app.routers.analytics import refresh_anomalies_job
                 await refresh_anomalies_job(db)
             except Exception:
-                pass
+                logger.exception("Anomaly check failed")
 
     scheduler.add_job(_anomaly_job, "interval", minutes=30, id="refresh_anomalies")
     scheduler.start()
     yield
     scheduler.shutdown(wait=False)
 
+
+_cors_origins = {settings.FRONTEND_URL}
+if settings.EXTRA_CORS_ORIGINS:
+    _cors_origins.update(o.strip() for o in settings.EXTRA_CORS_ORIGINS.split(",") if o.strip())
 
 app = FastAPI(title="HR Integrated Feedback System", version="1.0.0", lifespan=lifespan)
 
@@ -44,7 +48,7 @@ async def _global_exc_handler(request: Request, exc: Exception):
     logger.exception("Unhandled exception on %s %s", request.method, request.url.path)
     origin = request.headers.get("origin", "")
     headers = {}
-    if origin:
+    if origin in _cors_origins:
         headers["Access-Control-Allow-Origin"] = origin
         headers["Access-Control-Allow-Credentials"] = "true"
     return JSONResponse(
@@ -52,10 +56,6 @@ async def _global_exc_handler(request: Request, exc: Exception):
         content={"detail": "An internal error occurred. Please try again."},
         headers=headers,
     )
-
-_cors_origins = {settings.FRONTEND_URL}
-if settings.EXTRA_CORS_ORIGINS:
-    _cors_origins.update(o.strip() for o in settings.EXTRA_CORS_ORIGINS.split(",") if o.strip())
 
 # Middleware stack (last added = outermost = runs first on request):
 #   CSRFMiddleware → SecurityHeadersMiddleware → CORSMiddleware → route handler

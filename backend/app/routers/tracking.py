@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.database import get_db
+from app.middleware.security import rate_limit_public
 from app.models.complaint import Complaint, ComplaintStatus
 
 router = APIRouter(prefix="/api", tags=["tracking"])
@@ -28,7 +29,7 @@ STATUS_LABELS = {
 }
 
 
-@router.get("/track/{tracking_token}")
+@router.get("/track/{tracking_token}", dependencies=[Depends(rate_limit_public)])
 async def track_complaint(
     tracking_token: str,
     db: AsyncSession = Depends(get_db),
@@ -65,28 +66,44 @@ async def track_complaint(
     timeline = [
         {
             "action": log.action,
-            "details": log.details,
+            "to": (log.details or {}).get("to") if log.action == "status_changed" else None,
             "timestamp": log.created_at.isoformat(),
         }
         for log in sorted(complaint.audit_logs, key=lambda l: l.created_at)
         if log.action not in _INTERNAL_ACTIONS
     ]
 
-    # Current step index for progress indicator
-    try:
-        step_index = STATUS_STEPS.index(complaint.status)
-    except ValueError:
-        step_index = 0
+    # "Escalated" has no step of its own. For the worker the case is still being worked on.
+    current = ComplaintStatus.in_progress if complaint.status == ComplaintStatus.escalated else complaint.status
+    step_index = STATUS_STEPS.index(current)
 
     steps = [
         {
             "key": s.value,
             "label": STATUS_LABELS[s],
             "completed": STATUS_STEPS.index(s) <= step_index,
-            "active": s == complaint.status,
+            "active": s == current,
         }
         for s in STATUS_STEPS
     ]
+
+    data = {
+        "reference_id": complaint.reference_id,
+        "category": complaint.category.value,
+        "status": complaint.status.value,
+        "priority": complaint.priority.value,
+        "plant": complaint.plant,
+        "submitted_at": complaint.created_at.isoformat(),
+        "steps": steps,
+        "reply": None,
+        "timeline": [],
+        "attachments": [],
+        "status_only": complaint.tracking_token != tracking_token,
+    }
+    # Reference numbers run on (CN-001, CN-002), so anybody can guess one.
+    # The reply, files and history are only for whoever has the private link.
+    if data["status_only"]:
+        return {"success": True, "data": data, "message": ""}
 
     # Most recent sent reply (if any)
     sent_replies = [r for r in complaint.replies if r.sent_at is not None]
@@ -100,22 +117,10 @@ async def track_complaint(
             "sent_at": latest_reply.sent_at.isoformat(),
         }
 
-    return {
-        "success": True,
-        "data": {
-            "reference_id": complaint.reference_id,
-            "category": complaint.category.value,
-            "status": complaint.status.value,
-            "priority": complaint.priority.value,
-            "plant": complaint.plant,
-            "submitted_at": complaint.created_at.isoformat(),
-            "steps": steps,
-            "reply": reply_data,
-            "timeline": timeline,
-            "attachments": [
-                {"file_name": a.file_name, "file_url": a.file_url, "file_type": a.file_type}
-                for a in complaint.attachments
-            ],
-        },
-        "message": "",
-    }
+    data["reply"] = reply_data
+    data["timeline"] = timeline
+    data["attachments"] = [
+        {"file_name": a.file_name, "file_url": a.file_url, "file_type": a.file_type}
+        for a in complaint.attachments
+    ]
+    return {"success": True, "data": data, "message": ""}

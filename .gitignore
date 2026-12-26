@@ -26,3 +26,8 @@ dist/
 # OS
 .DS_Store
 Thumbs.db
+
+# Local logs and login cookies
+*.log
+cookies.txt
+*.tsbuildinfo

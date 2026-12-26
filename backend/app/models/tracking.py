@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import String, Text, Boolean, DateTime, Enum, ForeignKey, Integer, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from app.clock import utcnow
 from app.database import Base
 
 
@@ -91,5 +92,5 @@ class VendorDeviceToken(Base):
         return VendorDeviceToken(
             vendor_id=vendor_id,
             token=secrets.token_hex(32),
-            expires_at=datetime.utcnow() + timedelta(days=30),
+            expires_at=utcnow() + timedelta(days=30),
         )
