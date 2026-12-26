@@ -24,7 +24,7 @@ Employee submits → HR reviews → Vendor assigned → Vendor responds →
 Admin approves → Superadmin final approval → Resolved → Employee notified
 ```
 
-All actions are logged. Employees can track their complaint status at any time using a reference ID (e.g. `CN-007`) or a unique tracking link — no account needed.
+All actions are logged. Employees can track their complaint status at any time with no account. The reference ID (e.g. `CN-007`) shows only the status, because it is easy to guess. The private link they get after submitting also shows the HR reply, files and history.
 
 ---
 
@@ -59,7 +59,7 @@ All actions are logged. Employees can track their complaint status at any time u
 - Shift heatmap (Morning / Lunch / Tea Break / Dinner / Night)
 - Sentiment analysis across complaints
 - Anomaly detection — auto-flags volume spikes, overdue vendors, backlogs
-- AI Root Cause Analysis — clusters complaint patterns using Llama 3.3 70B
+- AI Root Cause Analysis — clusters complaint patterns using GPT-OSS 120B
 - AI Insights — smart recommendations + 7-day workload forecast
 
 ### Notifications
@@ -76,7 +76,7 @@ All actions are logged. Employees can track their complaint status at any time u
 - SQLAlchemy 2.0 async ORM, Alembic migrations
 - PostgreSQL via Supabase
 - APScheduler — background anomaly detection job (every 30 min)
-- Groq API — Llama 3.3 70B for AI features (free tier)
+- Groq API — GPT-OSS 120B for AI features (free tier)
 - Resend — transactional email
 - Supabase Storage — file uploads (free, no credit card)
 - JWT authentication — httpOnly cookies, access + refresh tokens
@@ -126,7 +126,7 @@ hr-feedback-system/
 
 | Role | Access |
 |---|---|
-| **Public** | Submit complaint, track by reference ID or UUID |
+| **Public** | Submit complaint, see the status by reference ID, or everything by private link |
 | **Admin** | Manage complaints for their plant, assign vendors, send replies |
 | **Superadmin** | Full access across all plants, final approval, user management |
 | **Vendor** | View assigned cases, submit responses |
@@ -205,7 +205,7 @@ All services used are completely free — no credit card required.
 | Frontend | [Vercel](https://vercel.com) | Unlimited deployments |
 | Database | [Supabase](https://supabase.com) | 500MB PostgreSQL |
 | File Storage | Supabase Storage | 1GB, no egress fees |
-| AI | Groq API | Free tier (Llama 3.3 70B) |
+| AI | Groq API | Free tier (GPT-OSS 120B) |
 
 ### Deploy Backend (Render)
 

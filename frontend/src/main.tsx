@@ -11,6 +11,9 @@ const queryClient = new QueryClient({
   },
 });
 
+// After a new release, a tab that was still open asks for page files that are gone. Load the new ones.
+window.addEventListener("vite:preloadError", () => window.location.reload());
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>

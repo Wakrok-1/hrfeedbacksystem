@@ -20,7 +20,7 @@ const complaintFormSchema = z.object({
   submitter_employee_id: z.string().trim().min(1, "Employee ID is required / ID pekerja diperlukan").max(50),
   submitter_email: z.string().trim().email("Invalid email / E-mel tidak sah").optional().or(z.literal("")),
   submitter_phone: z.string().trim().max(30, "Too long / Terlalu panjang").optional(),
-  plant: z.enum(["P1", "P2", "BK"], { required_error: "Please select a plant / Sila pilih kilang" }),
+  plant: z.enum(["P1", "P2", "BK"], { error: "Please select a plant / Sila pilih kilang" }),
 
   // Description
   description: z
