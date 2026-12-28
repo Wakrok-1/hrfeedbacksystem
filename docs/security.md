@@ -30,24 +30,22 @@ attack:
   the claimed type.
 - The CSV export neutralises spreadsheet formula injection.
 
-## Fixed on `feature/security-audit`
+## By design (not changed)
 
-| Level | Problem | Fix |
-| --- | --- | --- |
-| **High** | The login page showed a "Dev — quick fill" panel listing every demo account **with its password**, including `superadmin@jabil.com` / `Admin@1234`. It had no environment check, so it shipped to the live site — anyone opening the login page could read the superadmin password and sign in. | The panel is now gated behind `import.meta.env.DEV`. It appears only while running `npm run dev` locally; the production build drops it entirely (checked: 0 credentials in the built files). |
+- The login page's "Dev — quick fill" panel lists the demo accounts and their
+  passwords. This is kept on purpose: the app is a portfolio/interview demo with
+  no real data, and the panel makes it quick to sign in while presenting. It is
+  left visible. If the app ever holds real complaints, gate this panel behind
+  `import.meta.env.DEV` (so only `npm run dev` shows it) and rotate the seeded
+  passwords.
 
-## Needs Raimi (live access — can't be done from here)
+## If this ever becomes a real app
 
-These matter most **because** the password above was public and is the seed
-default.
+Not needed for a demo, listed so it isn't forgotten:
 
-1. **Rotate the superadmin password** away from `Admin@1234`. It was on the
-   login page, in the seed files, and in git history. Change it in the live
-   database (and any other account still on a seed password).
-2. **Set a new `SECRET_KEY` on Render.** Old signed login cookies are in the
-   repo history (`cookies.txt`); a weak key could be cracked offline from them.
-   A new key also makes every old cookie worthless.
-3. Confirm the Render start command does **not** run `seed_vendor_complaints.py`.
+1. Rotate the superadmin password away from the `Admin@1234` seed default.
+2. Set a new `SECRET_KEY` on Render; old login cookies sit in the repo history.
+3. Confirm the Render start command does not run `seed_vendor_complaints.py`.
 4. Log in once on an iPhone (Safari blocks third-party cookies). If it fails,
    let Vercel forward `/api/*` to Render and leave `VITE_API_URL` empty.
 5. Send one complaint with the real AI and email keys and check the result.
