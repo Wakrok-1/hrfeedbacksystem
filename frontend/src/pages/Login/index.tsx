@@ -86,7 +86,10 @@ export function LoginPage() {
             <p className="mt-1.5 text-sm text-muted-foreground">Enter your credentials to access the dashboard.</p>
           </div>
 
-          {/* Dev quick-fill */}
+          {/* Dev quick-fill — shown only in a local dev build. import.meta.env.DEV is
+              false in the production build, so Vite drops this whole block and the
+              demo accounts/passwords never reach the live site. */}
+          {import.meta.env.DEV && (
           <div className="mb-6 rounded-lg border border-dashed border-amber-300 bg-amber-50 p-3 space-y-2.5">
             <p className="text-xs font-semibold text-amber-700 uppercase tracking-wider">Dev — quick fill</p>
 
@@ -149,6 +152,7 @@ export function LoginPage() {
               </div>
             ))}
           </div>
+          )}
 
           {/* Role toggle */}
           <div className="mb-6 flex rounded-lg border bg-muted/30 p-1 gap-1">
