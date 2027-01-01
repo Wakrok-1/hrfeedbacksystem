@@ -15,7 +15,7 @@ build/
 .venv/
 venv/
 
-# Uploads (local dev only — production uses Supabase Storage)
+# Uploads (local dev only — production uses object storage)
 uploads/
 
 # Node

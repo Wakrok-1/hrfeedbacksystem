@@ -211,7 +211,7 @@ async def reject_complaint(
 
 @router.get("/complaints", response_model=dict)
 async def list_all_complaints(
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=100_000),
     page_size: int = Query(20, ge=1, le=100),
     status: ComplaintStatus | None = Query(None),
     plant: str | None = Query(None),
@@ -255,17 +255,16 @@ async def global_stats(
     db: AsyncSession = Depends(get_db),
 ):
     """Global stats across all plants."""
-    async def count_where(*filters):
-        q = select(func.count(Complaint.id))
-        for f in filters:
-            q = q.where(f)
-        return (await db.execute(q)).scalar_one()
+    def having(status: ComplaintStatus):
+        return func.count().filter(Complaint.status == status)
 
-    total = await count_where()
-    pending = await count_where(Complaint.status == ComplaintStatus.new)
-    in_progress = await count_where(Complaint.status == ComplaintStatus.in_progress)
-    awaiting = await count_where(Complaint.status == ComplaintStatus.awaiting_approval)
-    resolved = await count_where(Complaint.status == ComplaintStatus.resolved)
+    counts = (await db.execute(select(
+        func.count().label("total"),
+        having(ComplaintStatus.new).label("pending"),
+        having(ComplaintStatus.in_progress).label("in_progress"),
+        having(ComplaintStatus.awaiting_approval).label("awaiting_approval"),
+        having(ComplaintStatus.resolved).label("resolved"),
+    ).select_from(Complaint))).one()
 
     # Per-plant breakdown
     plant_q = await db.execute(
@@ -278,11 +277,7 @@ async def global_stats(
     return {
         "success": True,
         "data": {
-            "total": total,
-            "pending": pending,
-            "in_progress": in_progress,
-            "awaiting_approval": awaiting,
-            "resolved": resolved,
+            **counts._asdict(),
             "plant_breakdown": plant_breakdown,
         },
     }

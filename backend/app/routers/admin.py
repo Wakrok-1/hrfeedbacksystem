@@ -138,7 +138,7 @@ async def _get_complaint_or_404(id: int, current_user: User, db: AsyncSession) -
 
 @router.get("/complaints", response_model=dict)
 async def list_complaints(
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=100_000),
     page_size: int = Query(20, ge=1, le=100),
     status: ComplaintStatus | None = Query(None),
     category: ComplaintCategory | None = Query(None),
@@ -163,27 +163,19 @@ async def list_complaints(
         base = base.where(_matches(search))
 
     # Stats (unfiltered by status/search, scoped by plant)
-    stats_base = select(Complaint)
+    stats_query = select(
+        func.count().filter(Complaint.status == ComplaintStatus.new).label("new"),
+        func.count().filter(Complaint.status == ComplaintStatus.in_progress).label("in_progress"),
+        func.count().filter(Complaint.status == ComplaintStatus.resolved).label("resolved"),
+    )
     if current_user.role == UserRole.admin:
-        stats_base = stats_base.where(Complaint.plant == current_user.plant)
+        stats_query = stats_query.where(Complaint.plant == current_user.plant)
         if current_user.category:
-            stats_base = stats_base.where(Complaint.category == current_user.category)
+            stats_query = stats_query.where(Complaint.category == current_user.category)
+    stats = (await db.execute(stats_query)).one()
 
     total_result = await db.execute(select(func.count()).select_from(base.subquery()))
     total = total_result.scalar_one()
-
-    new_q = await db.execute(select(func.count()).select_from(
-        stats_base.where(Complaint.status == ComplaintStatus.new).subquery()
-    ))
-    pending_q = await db.execute(select(func.count()).select_from(
-        stats_base.where(Complaint.status == ComplaintStatus.new).subquery()
-    ))
-    in_progress_q = await db.execute(select(func.count()).select_from(
-        stats_base.where(Complaint.status == ComplaintStatus.in_progress).subquery()
-    ))
-    resolved_q = await db.execute(select(func.count()).select_from(
-        stats_base.where(Complaint.status == ComplaintStatus.resolved).subquery()
-    ))
 
     # Paginate
     offset = (page - 1) * page_size
@@ -205,10 +197,10 @@ async def list_complaints(
         "data": {
             "items": [i.model_dump() for i in items],
             "total": total,
-            "new": new_q.scalar_one(),
-            "pending": pending_q.scalar_one(),
-            "in_progress": in_progress_q.scalar_one(),
-            "resolved": resolved_q.scalar_one(),
+            "new": stats.new,
+            "pending": stats.new,
+            "in_progress": stats.in_progress,
+            "resolved": stats.resolved,
             "page": page,
             "pages": max(1, -(-total // page_size)),
         },

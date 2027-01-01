@@ -5,7 +5,7 @@ Admin sees own plant only. Superadmin sees all.
 
 import time
 import uuid
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 import logging
@@ -49,9 +49,13 @@ async def _get_cached(key: str, generator_fn, ttl: int = 3600):
 
 def _day(value: str) -> datetime:
     try:
-        return datetime.fromisoformat(value).replace(tzinfo=PLANT_ZONE)
+        day = datetime.fromisoformat(value).replace(tzinfo=PLANT_ZONE)
     except ValueError:
         raise HTTPException(400, "Dates look like 2026-12-26")
+    # Outside these years, adding a day or taking off a period can leave the calendar and crash
+    if not 2000 <= day.year <= 2100:
+        raise HTTPException(400, "Pick a year between 2000 and 2100")
+    return day
 
 
 def _resolve_range(
@@ -516,48 +520,38 @@ async def analytics_vendor_performance(
         select(User).where(User.role == UR.vendor, User.is_active == True)
     )).scalars().all()
 
+    # One query for all vendors, not one for each
+    breach_cutoff = datetime.now(timezone.utc) - timedelta(hours=48)
+    finished = Complaint.status.in_(["resolved", "closed"])
+    counts = {row.vendor_id: row for row in await db.execute(
+        select(
+            Complaint.assigned_vendor_id.label("vendor_id"),
+            func.count().label("assigned"),
+            func.count().filter(finished).label("resolved"),
+            func.count().filter(~finished, Complaint.created_at <= breach_cutoff).label("late"),
+        )
+        .where(Complaint.assigned_vendor_id.is_not(None), *pf_vendor_complaint)
+        .group_by(Complaint.assigned_vendor_id)
+    )}
+
+    response_hours: dict[int, list[float]] = defaultdict(list)
+    for vendor_id, submitted, created in await db.execute(
+        select(VendorResponse.vendor_id, VendorResponse.submitted_at, Complaint.created_at)
+        .join(Complaint, Complaint.id == VendorResponse.complaint_id)
+        .where(VendorResponse.submitted_at.is_not(None), *pf_vendor_complaint)
+    ):
+        hours = (_tz(submitted) - _tz(created)).total_seconds() / 3600
+        if hours >= 0:
+            response_hours[vendor_id].append(hours)
+
     data = []
     for v in vendors:
-        # Cases assigned
-        assigned_q = await db.execute(
-            select(func.count(Complaint.id))
-            .where(Complaint.assigned_vendor_id == v.id, *pf_vendor_complaint)
-        )
-        cases_assigned = assigned_q.scalar() or 0
-
-        # Cases resolved
-        resolved_q = await db.execute(
-            select(func.count(Complaint.id))
-            .where(Complaint.assigned_vendor_id == v.id, Complaint.status.in_(["resolved","closed"]), *pf_vendor_complaint)
-        )
-        cases_resolved = resolved_q.scalar() or 0
-
-        # Avg response time (submission within 48h)
-        vr_rows = (await db.execute(
-            select(VendorResponse.submitted_at, Complaint.created_at)
-            .join(Complaint, Complaint.id == VendorResponse.complaint_id)
-            .where(VendorResponse.vendor_id == v.id, VendorResponse.submitted_at.is_not(None), *pf_vendor_complaint)
-        )).fetchall()
-
-        response_hours = [
-            (_tz(sub) - _tz(cre)).total_seconds() / 3600
-            for sub, cre in vr_rows
-            if sub and (_tz(sub) - _tz(cre)).total_seconds() >= 0
-        ]
-        avg_response = round(sum(response_hours) / len(response_hours), 1) if response_hours else 0.0
-
-        # SLA breaches: assigned + still open + >48h since created
-        breach_cutoff = datetime.now(timezone.utc) - timedelta(hours=48)
-        breach_q = await db.execute(
-            select(func.count(Complaint.id))
-            .where(
-                Complaint.assigned_vendor_id == v.id,
-                Complaint.status.not_in(["resolved","closed"]),
-                Complaint.created_at <= breach_cutoff,
-                *pf_vendor_complaint,
-            )
-        )
-        sla_breaches = breach_q.scalar() or 0
+        count = counts.get(v.id)  # None for a vendor without cases
+        cases_assigned = count.assigned if count else 0
+        cases_resolved = count.resolved if count else 0
+        sla_breaches = count.late if count else 0
+        hours = response_hours[v.id]
+        avg_response = round(sum(hours) / len(hours), 1) if hours else 0.0
 
         reliability = round(cases_resolved / cases_assigned * 100, 1) if cases_assigned else 0.0
         color_band = "green" if reliability > 80 else ("amber" if reliability >= 50 else "red")
@@ -647,28 +641,28 @@ async def analytics_sentiment(
         .where(
             Complaint.status.not_in(["resolved","closed"]),
             Complaint.created_at <= old_cutoff,
+            *pf,
         )
         .group_by(Department.id, Department.name, Department.plant)
         .having(func.count(Complaint.id) > 0)
     )).fetchall()
 
+    # How many cases each department got and finished in this period, in one query
+    dept_counts = {row.name: row for row in await db.execute(
+        select(
+            Department.name,
+            func.count().label("total"),
+            func.count().filter(Complaint.status.in_(["resolved", "closed"])).label("resolved"),
+        )
+        .join(Complaint, Complaint.department_id == Department.id)
+        .where(Complaint.created_at >= start, Complaint.created_at <= end, *pf)
+        .group_by(Department.name)
+    )}
+
     at_risk = []
     for dept_name, plant, backlog_count in dept_rows:
-        # SLA rate for this dept
-        dept_total_q = await db.execute(
-            select(func.count(Complaint.id))
-            .join(Department, Department.id == Complaint.department_id)
-            .where(Department.name == dept_name, Complaint.created_at >= start, Complaint.created_at <= end)
-        )
-        dept_total = dept_total_q.scalar() or 0
-        dept_res_q = await db.execute(
-            select(func.count(Complaint.id))
-            .join(Department, Department.id == Complaint.department_id)
-            .where(Department.name == dept_name, Complaint.created_at >= start,
-                   Complaint.created_at <= end, Complaint.status.in_(["resolved","closed"]))
-        )
-        dept_res = dept_res_q.scalar() or 0
-        sla_rate = round(dept_res / dept_total * 100, 1) if dept_total else 0.0
+        in_period = dept_counts.get(dept_name)
+        sla_rate = round(in_period.resolved / in_period.total * 100, 1) if in_period else 0.0
 
         at_risk.append({
             "department": dept_name,

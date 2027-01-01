@@ -1,24 +1,23 @@
 """
-File storage via Supabase Storage (free, no credit card).
+File storage in any S3-compatible bucket (Neon Object Storage in production).
 
-If SUPABASE_SERVICE_KEY is not set, falls back to local disk so dev
-environments work without any config.
-
-Public functions:
-  upload_files(files, folder)  → list[dict]   (used by upload router)
-  upload_file(bytes, filename, content_type, folder) → str (public URL)
-  delete_file(file_url)        → None          (fails silently)
+Without the AWS_* settings, files go to the local disk so a dev environment
+works without any config.
 
 Bucket layout:
-  hr-feedback/
-    complaints/        ← employee attachments
-    vendor-responses/  ← vendor attachments
+  complaints/        employee attachments
+  vendor-responses/  vendor attachments
 """
+import asyncio
+import logging
 import re
 import uuid
-import logging
+from functools import lru_cache
 from pathlib import Path
-import httpx
+
+import boto3
+from botocore.config import Config
+from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import UploadFile, HTTPException, status
 from app.config import settings
 
@@ -66,13 +65,31 @@ def _magic_ok(content_type: str, data: bytes) -> bool:
     return sig is not None and data[:len(sig)] == sig
 
 
-def _supabase_ready() -> bool:
-    return bool(settings.SUPABASE_URL and settings.SUPABASE_SERVICE_KEY)
+def _bucket_ready() -> bool:
+    return bool(settings.AWS_ENDPOINT_URL_S3 and settings.AWS_ACCESS_KEY_ID and settings.AWS_SECRET_ACCESS_KEY)
+
+
+@lru_cache
+def _s3():
+    return boto3.client(
+        "s3",
+        endpoint_url=settings.AWS_ENDPOINT_URL_S3,
+        region_name=settings.AWS_REGION,
+        aws_access_key_id=settings.AWS_ACCESS_KEY_ID,
+        aws_secret_access_key=settings.AWS_SECRET_ACCESS_KEY,
+        config=Config(
+            signature_version="s3v4",
+            s3={"addressing_style": "path"},
+            request_checksum_calculation="when_required",
+            connect_timeout=10,
+            read_timeout=30,
+        ),
+    )
 
 
 def _public_prefix(folder: str) -> str:
-    if _supabase_ready():
-        return f"{settings.SUPABASE_URL}/storage/v1/object/public/{settings.SUPABASE_STORAGE_BUCKET}/{folder}/"
+    if _bucket_ready():
+        return f"{settings.AWS_ENDPOINT_URL_S3.rstrip('/')}/{settings.STORAGE_BUCKET}/{folder}/"
     return f"http://localhost:8000/uploads/{folder}/"
 
 
@@ -84,66 +101,28 @@ def is_own_file(url: str, folder: str) -> bool:
 
 # ── Core upload ───────────────────────────────────────────────────────────────
 
-async def upload_file(file_bytes: bytes, original_filename: str, content_type: str, folder: str) -> str:
-    """
-    Upload raw bytes to Supabase Storage (or local disk as fallback).
-    Returns the public URL string.
-    """
-    ext = EXT_MAP.get(content_type, "bin")
-    key = f"{folder}/{uuid.uuid4()}.{ext}"
-    bucket = settings.SUPABASE_STORAGE_BUCKET
+async def upload_file(file_bytes: bytes, content_type: str, folder: str) -> str:
+    """Stores the bytes and returns the public link."""
+    filename = f"{uuid.uuid4()}.{EXT_MAP.get(content_type, 'bin')}"
 
-    if _supabase_ready():
-        upload_url = f"{settings.SUPABASE_URL}/storage/v1/object/{bucket}/{key}"
+    if _bucket_ready():
         try:
-            async with httpx.AsyncClient(timeout=30) as client:
-                r = await client.post(
-                    upload_url,
-                    content=file_bytes,
-                    headers={
-                        "Authorization": f"Bearer {settings.SUPABASE_SERVICE_KEY}",
-                        "Content-Type": content_type,
-                    },
-                )
-                r.raise_for_status()
-            return _public_prefix(folder) + key.split("/")[-1]
-        except httpx.HTTPStatusError as e:
-            logger.error(f"Supabase upload failed for {key}: {e.response.status_code} {e.response.text}")
+            await asyncio.to_thread(
+                _s3().put_object,
+                Bucket=settings.STORAGE_BUCKET,
+                Key=f"{folder}/{filename}",
+                Body=file_bytes,
+                ContentType=content_type,
+            )
+        except (BotoCoreError, ClientError, ValueError) as e:
+            logger.error("Upload failed: %s", e)
             raise HTTPException(status_code=500, detail="File upload failed")
-        except Exception as e:
-            logger.error(f"Supabase upload error for {key}: {e}")
-            raise HTTPException(status_code=500, detail="File upload failed")
+        return _public_prefix(folder) + filename
 
-    # ── Local disk fallback (dev only) ────────────────────────────────────
     dest = Path("uploads") / folder
     dest.mkdir(parents=True, exist_ok=True)
-    filename = f"{uuid.uuid4()}.{ext}"
     (dest / filename).write_bytes(file_bytes)
     return _public_prefix(folder) + filename
-
-
-async def delete_file(file_url: str) -> None:
-    """
-    Delete a file from Supabase Storage by its public URL.
-    Fails silently — never raises.
-    """
-    if not _supabase_ready() or not file_url:
-        return
-    try:
-        bucket = settings.SUPABASE_STORAGE_BUCKET
-        marker = f"/object/public/{bucket}/"
-        if marker not in file_url:
-            return
-        key = file_url.split(marker, 1)[1]
-        delete_url = f"{settings.SUPABASE_URL}/storage/v1/object/{bucket}"
-        async with httpx.AsyncClient(timeout=10) as client:
-            await client.delete(
-                delete_url,
-                json={"prefixes": [key]},
-                headers={"Authorization": f"Bearer {settings.SUPABASE_SERVICE_KEY}"},
-            )
-    except Exception as e:
-        logger.error(f"Supabase delete failed for {file_url}: {e}")
 
 
 # ── Bulk upload (used by upload router) ───────────────────────────────────────
@@ -200,7 +179,7 @@ async def upload_files(files: list[UploadFile], folder: str) -> list[dict]:
                 detail=f"Total upload size exceeds {MAX_TOTAL_MB}MB limit",
             )
 
-        file_url = await upload_file(contents, file.filename or "upload", ct, folder)
+        file_url = await upload_file(contents, ct, folder)
         results.append({
             "file_name": file.filename,
             "file_url": file_url,

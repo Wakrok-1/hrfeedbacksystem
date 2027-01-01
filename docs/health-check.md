@@ -23,6 +23,22 @@ Each one contains the one before it. Merge the last one to get everything.
 
 The AI, email and file storage were stand-ins in these tests. The real ones still need one try.
 
+## Fewer database queries (1 January 2027)
+
+Found by comparing the code with a review of another project. Measured with 30 vendors, and the
+numbers on every page stayed the same.
+
+| Page | Before | After |
+| --- | --- | --- |
+| Vendor performance | 122 queries, 4 more for each vendor | 4 |
+| Sentiment, 9 departments | 22, 2 more for each department | 5 |
+| Vendor home | 10 | 2 |
+| Superadmin numbers | 7 | 3 |
+| Admin case list | 8 | 5 |
+
+- Dates outside 2000 to 2100 and very large page numbers now get a clear message, not error 500.
+- An admin no longer gets the department numbers of other plants.
+
 ## Decisions
 
 - **The reference number shows only the status.** Numbers go up by one, so anyone could read

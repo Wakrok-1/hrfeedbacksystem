@@ -74,11 +74,11 @@ All actions are logged. Employees can track their complaint status at any time w
 **Backend**
 - Python 3.11, FastAPI (async)
 - SQLAlchemy 2.0 async ORM, Alembic migrations
-- PostgreSQL via Supabase
+- PostgreSQL via Neon
 - APScheduler — background anomaly detection job (every 30 min)
 - Groq API — GPT-OSS 120B for AI features (free tier)
 - Resend — transactional email
-- Supabase Storage — file uploads (free, no credit card)
+- Neon Object Storage (S3-compatible) — file uploads
 - JWT authentication — httpOnly cookies, access + refresh tokens
 
 **Frontend**
@@ -90,7 +90,7 @@ All actions are logged. Employees can track their complaint status at any time w
 **Infrastructure**
 - Backend: Render (free tier)
 - Frontend: Vercel (free tier)
-- Database + Storage: Supabase (free tier)
+- Database + Storage: Neon (free tier)
 
 ---
 
@@ -138,7 +138,7 @@ hr-feedback-system/
 ### Prerequisites
 - Python 3.11+
 - Node.js 18+
-- A Supabase project (free)
+- PostgreSQL on your computer, or a free [Neon](https://neon.com) project
 - A Groq API key (free)
 
 ### Backend
@@ -152,7 +152,7 @@ pip install -r requirements.txt
 
 Create `backend/.env`:
 ```env
-DATABASE_URL=postgresql+asyncpg://...
+DATABASE_URL=postgresql://user:password@host/dbname?sslmode=require
 SECRET_KEY=your-secret-key
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=30
@@ -160,9 +160,12 @@ REFRESH_TOKEN_EXPIRE_DAYS=7
 
 GROQ_API_KEY=your-groq-key
 
-SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_SERVICE_KEY=your-service-role-key
-SUPABASE_STORAGE_BUCKET=hr-feedback
+# Leave these out to keep uploads in the local folder backend/uploads
+AWS_ENDPOINT_URL_S3=https://your-branch.storage.c-2.ap-southeast-1.aws.neon.tech
+AWS_ACCESS_KEY_ID=your-access-key
+AWS_SECRET_ACCESS_KEY=your-secret
+AWS_REGION=ap-southeast-1
+STORAGE_BUCKET=hr-feedback
 
 RESEND_API_KEY=your-resend-key
 FROM_EMAIL=hr@yourdomain.com
@@ -203,15 +206,15 @@ All services used are completely free — no credit card required.
 |---|---|---|
 | Backend | [Render](https://render.com) | 750 hrs/month, spins down after 15 min inactivity |
 | Frontend | [Vercel](https://vercel.com) | Unlimited deployments |
-| Database | [Supabase](https://supabase.com) | 500MB PostgreSQL |
-| File Storage | Supabase Storage | 1GB, no egress fees |
+| Database | [Neon](https://neon.com) | 1GB PostgreSQL, sleeps when idle and wakes by itself |
+| File Storage | Neon Object Storage | 5GB |
 | AI | Groq API | Free tier (GPT-OSS 120B) |
 
 ### Deploy Backend (Render)
 
 1. Go to [render.com](https://render.com) → **New Web Service** → connect GitHub repo
 2. Root directory: `backend`
-3. Build command: `pip install -r requirements.txt`
+3. Build command: `pip install -r requirements.txt && python -m alembic upgrade head && python seed_if_empty.py`
 4. Start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
 5. Add all environment variables in the **Environment** tab (see `.env` template above)
 6. Set `FRONTEND_URL` to a placeholder first — update after frontend is deployed
@@ -235,20 +238,12 @@ FRONTEND_URL=https://your-app.vercel.app
 ```
 Render will redeploy automatically.
 
-### Run Database Migrations
+### Database Migrations and Demo Data
 
-In Render → your web service → **Shell** tab:
-```bash
-alembic upgrade head
-```
+Both are part of the build command. Every deploy brings the tables up to date, and a new
+database also gets the demo accounts and complaints. A database with users is left alone.
 
-Or use the Render CLI:
-```bash
-npm install -g @render-com/cli
-render login
-render ssh <service-name>
-alembic upgrade head
-```
+Setting up Neon step by step: [docs/neon-setup.md](docs/neon-setup.md)
 
 ---
 
@@ -263,7 +258,7 @@ alembic upgrade head
 | Superadmin | `/api/superadmin/` | Approvals, cross-plant access |
 | Vendor | `/api/vendor/` | Assigned cases, responses |
 | Analytics | `/api/analytics/` | 12 analytics endpoints |
-| Uploads | `/api/upload/` | File upload to Supabase Storage |
+| Uploads | `/api/upload/` | File upload to object storage |
 
 Full interactive docs: `https://your-render-url.onrender.com/docs`
 
@@ -283,7 +278,7 @@ Full interactive docs: `https://your-render-url.onrender.com/docs`
 
 - Email notifications are built and wired — requires `RESEND_API_KEY` and a verified sending domain
 - AI features (classify, sentiment, translate, root cause, insights) use Groq's free API — no cost
-- File storage uses Supabase free tier — 1GB storage, no egress fees
+- File storage uses the Neon free tier, 5GB
 - The system is currently scoped to 4 complaint categories (Canteen, Locker, ESD, Transportation) matching Jabil's operational structure
 
 ---

@@ -79,54 +79,32 @@ async def get_stats(
     current_user: User = Depends(require_vendor),
     db: AsyncSession = Depends(get_db),
 ):
-    base = select(Complaint).where(Complaint.assigned_vendor_id == current_user.id)
-
-    total = (await db.execute(select(func.count()).select_from(base.subquery()))).scalar_one()
-    pending = (await db.execute(select(func.count()).select_from(
-        base.where(Complaint.status.in_([ComplaintStatus.new, ComplaintStatus.vendor_pending])).subquery()
-    ))).scalar_one()
-    in_progress = (await db.execute(select(func.count()).select_from(
-        base.where(Complaint.status == ComplaintStatus.in_progress).subquery()
-    ))).scalar_one()
-    resolved = (await db.execute(select(func.count()).select_from(
-        base.where(Complaint.status == ComplaintStatus.resolved).subquery()
-    ))).scalar_one()
-
-    # Urgent open (not resolved/closed)
-    urgent_open = (await db.execute(select(func.count()).select_from(
-        base.where(
-            Complaint.priority == ComplaintPriority.urgent,
-            Complaint.status.notin_([ComplaintStatus.resolved, ComplaintStatus.closed]),
-        ).subquery()
-    ))).scalar_one()
-
-    # Monthly forecast: 3-month rolling average of assigned complaints
     now = datetime.now(timezone.utc)
-    monthly_counts = []
-    for i in range(3, 0, -1):
-        m = now.month - i
-        y = now.year
-        while m <= 0:
-            m += 12
-            y -= 1
-        c = (await db.execute(
-            select(func.count()).where(
-                Complaint.assigned_vendor_id == current_user.id,
-                extract("month", Complaint.created_at) == m,
-                extract("year", Complaint.created_at) == y,
-            )
-        )).scalar_one()
-        monthly_counts.append(c)
 
-    forecast_this_month = round(sum(monthly_counts) / 3)
-
-    this_month_count = (await db.execute(
-        select(func.count()).where(
-            Complaint.assigned_vendor_id == current_user.id,
-            extract("month", Complaint.created_at) == now.month,
-            extract("year", Complaint.created_at) == now.year,
+    def in_month(months_ago: int):
+        years_back, month = divmod(now.month - 1 - months_ago, 12)
+        return func.count().filter(
+            extract("year", Complaint.created_at) == now.year + years_back,
+            extract("month", Complaint.created_at) == month + 1,
         )
-    )).scalar_one()
+
+    # All the numbers of the home page come from one query
+    total, pending, in_progress, resolved, urgent_open, this_month_count, *last_three_months = (await db.execute(
+        select(
+            func.count(),
+            func.count().filter(Complaint.status.in_([ComplaintStatus.new, ComplaintStatus.vendor_pending])),
+            func.count().filter(Complaint.status == ComplaintStatus.in_progress),
+            func.count().filter(Complaint.status == ComplaintStatus.resolved),
+            func.count().filter(
+                Complaint.priority == ComplaintPriority.urgent,
+                Complaint.status.notin_([ComplaintStatus.resolved, ComplaintStatus.closed]),
+            ),
+            in_month(0), in_month(1), in_month(2), in_month(3),
+        ).where(Complaint.assigned_vendor_id == current_user.id)
+    )).one()
+
+    # Forecast: the average of the last three months
+    forecast_this_month = round(sum(last_three_months) / 3)
 
     return {
         "success": True,
@@ -144,7 +122,7 @@ async def get_stats(
 
 @router.get("/complaints", response_model=dict)
 async def list_complaints(
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=100_000),
     page_size: int = Query(20, ge=1, le=100),
     status: ComplaintStatus | None = Query(None),
     priority: ComplaintPriority | None = Query(None),
