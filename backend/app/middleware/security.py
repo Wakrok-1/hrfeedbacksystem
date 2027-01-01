@@ -43,16 +43,20 @@ class _RateLimiter:
 _login_limiter = _RateLimiter(max_requests=10, window_seconds=60)
 # Submitting, uploading and tracking. A whole plant can share one address, so not too low.
 _public_limiter = _RateLimiter(max_requests=30, window_seconds=60)
+# All visitors reach Render through a few Vercel addresses, so one of those may do much more.
+# It also stops somebody who calls Render directly and makes up a new visitor every time.
+_sender_limiter = _RateLimiter(max_requests=200, window_seconds=60)
 
 
-def client_ip(request: Request) -> str:
-    """Behind Render every request comes from Render's own address. The real one is in a header."""
-    forwarded = request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for", "").split(",")[0]
-    return forwarded.strip() or (request.client.host if request.client else "unknown")
+async def _allowed(limiter: _RateLimiter, kind: str, request: Request) -> bool:
+    visitor = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    direct = request.client.host if request.client else "unknown"
+    sender = request.headers.get("cf-connecting-ip") or visitor or direct
+    return await limiter.check(f"{kind}:{visitor or sender}") and await _sender_limiter.check(f"{kind}:{sender}")
 
 
 async def rate_limit_login(request: Request):
-    if not await _login_limiter.check(client_ip(request)):
+    if not await _allowed(_login_limiter, "login", request):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many login attempts. Please wait before trying again.",
@@ -60,7 +64,7 @@ async def rate_limit_login(request: Request):
 
 
 async def rate_limit_public(request: Request):
-    if not await _public_limiter.check(f"{request.url.path.split('/')[2]}:{client_ip(request)}"):
+    if not await _allowed(_public_limiter, request.url.path.split("/")[2], request):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many requests. Please wait a minute and try again.",
@@ -74,6 +78,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Cache-Control"] = "no-store"  # answers are personal, so nobody on the way may keep them
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         if settings.IS_PRODUCTION:
