@@ -187,14 +187,11 @@ cd frontend
 npm install
 ```
 
-Create `frontend/.env`:
-```env
-VITE_API_URL=http://localhost:8000
-```
-
 ```bash
 npm run dev
 ```
+
+The website sends `/api` to the backend on port 8000, see `vite.config.ts`.
 
 ---
 
@@ -227,7 +224,8 @@ All services used are completely free — no credit card required.
 1. Go to [vercel.com](https://vercel.com) → **New Project** → import GitHub repo
 2. Root directory: `frontend`
 3. Framework preset: **Vite**
-4. Add environment variable: `VITE_API_URL=https://your-render-url.onrender.com`
+4. Put your Render address in `frontend/vercel.json`. The website passes `/api` on to it, so the login
+   cookie belongs to the website and also works in Safari
 5. Deploy → copy your Vercel URL
 
 ### Update CORS

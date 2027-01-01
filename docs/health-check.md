@@ -58,8 +58,8 @@ numbers on every page stayed the same.
    Set a new `SECRET_KEY` on Render, which makes every old cookie worthless.
 3. The login page shows demo accounts with passwords, including the superadmin.
    Remove them before real complaints come in.
-4. Try to log in on an iPhone. Safari blocks cookies from another domain, and the API is on another
-   domain. If it fails, let Vercel pass `/api/*` on to Render and leave `VITE_API_URL` empty.
+4. Log in on an iPhone. It failed on 1 January 2027, because Safari blocks cookies from another
+   domain. Vercel now passes `/api/*` on to Render, so the cookie is from the website itself.
 5. Send one complaint with the real AI and check the label, the priority and the email.
 
 ## Not built yet

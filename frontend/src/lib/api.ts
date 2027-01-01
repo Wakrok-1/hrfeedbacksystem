@@ -1,9 +1,8 @@
 import axios from "axios";
 
-export const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL,
-  withCredentials: true, // send httpOnly cookies on every request
-});
+// The API is on the same address as the website: vercel.json passes /api on to Render, and
+// vite.config.ts does it on a laptop. Safari throws away login cookies from another address.
+export const api = axios.create();
 
 // Many requests can find out at the same moment that the session ran out.
 // They all wait for this one refresh.
